@@ -145,9 +145,12 @@ export function display(canvas,invalidate=()=>{}) {
       group.add(batch)
     }
   }
+  // Large side panes need only a translucent tint on the lightweight board.
+  const flatGlass=new T.MeshBasicMaterial({color:glass.color,opacity:glass.opacity,transparent:true,depthWrite:false})
   const options=[]
   board.traverse(obj=>{
     const m=obj.material
+    if(m===glass)options.push([obj,m,flatGlass])
     if(!m?.isMeshStandardMaterial||m.transparent)return
     const simple=new T.MeshBasicMaterial({color:m.color,map:m.map,vertexColors:obj.geometry===cube})
     options.push([obj,m,simple])
@@ -193,6 +196,7 @@ export function display(canvas,invalidate=()=>{}) {
   const dummy=new T.Object3D()
   let wheel,rolling=false,close=false,tier,previous
   let detail=false,low=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
+  const boardPitch=()=>tier?.55:.8
   function project(){
     const size=canvas.getBoundingClientRect()
     if(!size.width||!size.height)return
@@ -209,7 +213,7 @@ export function display(canvas,invalidate=()=>{}) {
     }
     if(tier!==!!frame.tier){
       tier=!!frame.tier
-      if(!close&&!rolling)pitch=tier?.55:.8
+      if(!close&&!rolling)pitch=boardPitch()
       slots.visible=tier;deck.visible=!tier
       const face=tier?tierRamp:ramp
       trim.position.set(0,face.y,face.z)
@@ -257,7 +261,8 @@ export function display(canvas,invalidate=()=>{}) {
       camera.position.set(0,0,2.45/Math.min(1,camera.aspect)/zoom)
       camera.lookAt(0,0,0)
     }else{
-      const d=(rolling?Math.max(27,27/camera.aspect):close?Math.max(9,8/camera.aspect):tier?Math.max(21,29/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
+      const boardDistance=tier?Math.max(22.4,30.6/camera.aspect):Math.max(25.7,32/camera.aspect)
+      const d=(rolling?Math.max(27,27/camera.aspect):close?Math.max(9,8/camera.aspect):boardDistance)/zoom
       const y=close?.12:.62,z=close?FRONT-1.45:0
       camera.position.set(d*Math.cos(pitch)*Math.sin(side),y+d*Math.sin(pitch),z+d*Math.cos(pitch)*Math.cos(side))
       camera.lookAt(0,y,z)
@@ -274,7 +279,7 @@ export function display(canvas,invalidate=()=>{}) {
   }
   function resetView(focus=false){
     close=focus&&!rolling&&!detail
-    side=close?-.29:0;pitch=rolling?1.14:close?.34:tier?.55:.8
+    side=close?-.29:0;pitch=rolling?1.14:close?.34:boardPitch()
     turn=0;tilt=1.14;zoom=1
   }
   new ResizeObserver(project).observe(canvas)

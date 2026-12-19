@@ -11,7 +11,7 @@ for(const dt of [STEP,STEP/2]){
       const list=sim.trace(),upper=list.filter(c=>c.stage==='upper'),lower=list.filter(c=>c.stage==='lower')
       const origins=new Map(lower.map(c=>[c.id,c.body.translation().z]))
       const landed=new Map(),pushed=new Set(),moved=new Set()
-      const lead=lower.filter(c=>origins.get(c.id)>4)
+      const lead=lower.filter(c=>origins.get(c.id)>4&&c.body.translation().y<.3)
       const motion=new Map()
       assert.equal(lead.length,10)
       assert.ok(sim.drop(0))
@@ -49,7 +49,10 @@ for(const dt of [STEP,STEP/2]){
       assert.equal(route[0]?.type,'upper')
       assert.ok(route[0].tick*dt<CYCLE_SECONDS/2)
       assert.ok(drops.length>=2&&drops.length<10)
-      assert.ok(drops.at(-1)>drops[0])
+      assert.ok(drops.at(-1)-drops[0]>.1)
+      assert.ok(motion.size>0)
+      assert.ok(Math.min(...motion.values())>CYCLE_SECONDS*.75)
+      assert.ok(drops.at(-1)<Math.min(...motion.values()))
       assert.ok(sim.trace().filter(c=>c.stage==='upper').length>=15)
       assert.ok(pushed.size>0&&moved.size>0)
       for(const id of pushed)assert.ok(sim.events.some(e=>e.type==='transfer'&&e.id===id))
@@ -60,12 +63,17 @@ for(const dt of [STEP,STEP/2]){
 test('往復ごとに保存して投入を継続',()=>{
   let saved
   const exits=new Set()
+  let firstTransfer=0
   for(const x of [0,-4,4,-5.95,5.95,1,0,0,-1,2,-2,0]){
     const sim=makeWorld(R,TIER.count,STEP,{saved})
     try{
       const start=performance.now()
       assert.ok(sim.drop(x))
       for(let i=0;i<CYCLE_TICKS;i++)sim.step()
+      for(const e of sim.events)if(e.type==='transfer'&&e.id===TIER.count+1){
+        assert.equal(firstTransfer,0)
+        firstTransfer=e.tick
+      }
       for(const e of sim.events)if(['front','side'].includes(e.type)){
         assert.ok(!exits.has(e.id))
         exits.add(e.id)
@@ -76,6 +84,7 @@ test('往復ごとに保存して投入を継続',()=>{
       assert.equal(f.count+exits.size,f.inserted+TIER.count)
     }finally{sim.dispose()}
   }
+  assert.ok(firstTransfer>CYCLE_TICKS)
   assert.ok(saved.fallen>0 && saved.lost>0 && saved.transferred>0)
   assert.equal(saved.fallen+saved.lost,exits.size)
 })

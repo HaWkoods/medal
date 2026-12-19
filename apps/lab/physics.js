@@ -47,7 +47,7 @@ export function tierLayout(i){
   if(i>=60){
     const j=[6,13,28,51,56][i-60]
     const p=tierLayout(j)
-    return {...p,x:p.x+.535,y:j>=50?.325:.16,z:p.z+(j>=50?.29:.06)}
+    return {...p,x:p.x+.535,y:j>=50?.325:.16,z:p.z+(j>=50?.36:.06)}
   }
   const row=Math.floor(i/10)
   return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
