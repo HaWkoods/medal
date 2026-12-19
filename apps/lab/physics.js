@@ -10,10 +10,11 @@ export const G=392.4
 export const edge=t=>-2.60-1.52*Math.cos(2*Math.PI*t/3.6)
 export const BLOCK=-4.2
 export const WIDTH=13.1
+// The top face rises from the mounting step at FRONT-RUN to the crest at FRONT.
 export const RIM=.016
 export const RISE=.16
 export const TOE=.018
-export const RUN=.6
+export const RUN=.42
 export function lip(rise=RISE,run=RUN,toe=TOE){
   const angle=Math.atan2(rise-toe,run),thickness=.06
   return {angle,thickness,length:Math.hypot(run,rise-toe),
@@ -42,13 +43,14 @@ export function layout(i){
   return {x:(i%11-5)*1.115+(row%2?.28:-.28)+.041*Math.sin(i*11.3),
     y:.054,z:-3.45+row+.033*Math.cos(i*5.2)}
 }
+// The 500 / 1,000 coin stress presets fill layers of 96 without initial overlap.
 export function initial(i) {
   const j=i%96
   const row=Math.floor(j/12)
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM,run=RUN,toe=TOE}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
   if(![1,100,500,1000].includes(count))throw Error('unsupported preset')
   const world=new R.World({x:0,y:-G,z:0})
   world.timestep=dt
@@ -76,9 +78,9 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM,run=RUN,toe=TOE}={}
   function add(pos,launch=false) {
     const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z)
       .setLinearDamping(.17).setAngularDamping(2.8).setCcdEnabled(launch))
-    const shape=rim?R.ColliderDesc.roundCylinder(HEIGHT/2-rim,.5-rim,rim)
-      :R.ColliderDesc.cylinder(HEIGHT/2,.5)
-    shape.setContactSkin(.005).setMass(settings.mass)
+    // Rapier dilates the core by the rounding radius along every axis.
+    const shape=R.ColliderDesc.roundCylinder(HEIGHT/2-RIM,.5-RIM,RIM)
+      .setContactSkin(.005).setMass(settings.mass)
       .setFriction(settings.friction).setRestitution(settings.bounce)
     world.createCollider(shape,body)
     if(!launch && count===100){

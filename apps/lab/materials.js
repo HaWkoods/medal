@@ -91,7 +91,7 @@ export function medalGeometry(segments){
   const {position,normal}=shape.attributes
   for(let k=0;k<4;k++)for(let i=0;i<=segments;i++){
     const n=k*(segments+1)+i,a=i*2*Math.PI/segments
-    const r=(k===0||k===3)?.5-RIM:.50
+    const r=(k===0||k===3) ? .5-RIM : .50
     position.setXYZ(n,r*Math.sin(a),[t,t-RIM,-t+RIM,-t][k],r*Math.cos(a))
     const tilt=[.83,.08,-.08,-.83][k]
     normal.setXYZ(n,Math.sin(a)*Math.cos(tilt),Math.sin(tilt),Math.cos(a)*Math.cos(tilt))
