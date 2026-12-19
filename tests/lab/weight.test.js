@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '../../apps/lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {makeWorld,STEP,HEIGHT} from '../../apps/lab/physics.js'
+import {makeWorld,STEP,HEIGHT,RAIL,layout} from '../../apps/lab/physics.js'
 await R.init()
 
 for(const dt of [STEP,STEP/2]){
@@ -31,7 +31,55 @@ for(const dt of [STEP,STEP/2]){
       console.log('WEIGHT',JSON.stringify({dt,hit,riseMm,speed,slideMm,drift,mass:coin.mass()}))
       assert.ok(Math.abs(coin.mass()-.008)<1e-6)
       assert.ok(hit>=.09&&hit<=.12)
-      assert.ok(slideMm>0)
+      assert.ok(riseMm<=1)
+      assert.ok(slideMm>=5 && slideMm<=8)
+      assert.ok(drift<=1)
     } finally {sim.dispose()}
+  })
+}
+
+test('初期配置は同じ層で重ならず、上の12枚は下の2枚以上にまたがる',()=>{
+  const positions=Array.from({length:100},(_,i)=>layout(i))
+  for(const a of positions){
+    let supports=0
+    for(const b of positions){
+      if(a===b)continue
+      const d=Math.hypot(a.x-b.x,a.z-b.z)
+      if(a.y===b.y)assert.ok(d>1.01)
+      else if(a.y>b.y&&d<1)supports++
+    }
+    if(a.y>.1)assert.ok(supports>=2)
+  }
+})
+
+for(const dt of [STEP,STEP/2]){
+  test('レールで加速して出口を通り、着地で衝撃が出る '+dt,()=>{
+    const sim=makeWorld(R,1,dt)
+    try{
+      for(let i=0;i<Math.round(.5/dt);i++)sim.step()
+      assert.ok(sim.drop(-2))
+      let prev=sim.snapshot().poses[9],vz=0,hit=0
+      const n=Math.round(RAIL.seconds/dt)
+      for(let i=0;i<n;i++){
+        sim.step()
+        const f=sim.snapshot()
+        assert.equal(f.count,2)
+        assert.equal(f.feedingX,-2)
+        assert.equal(f.poses[7],-2)
+        const speed=(f.poses[9]-prev)/dt
+        assert.ok(speed>vz)
+        vz=speed;prev=f.poses[9]
+        assert.ok(sim.contact.impact<1)
+      }
+      assert.ok(Math.abs(prev-RAIL.z)<.001)
+      for(let i=1;i<=Math.round(.4/dt);i++){
+        const impact=sim.step()
+        if(impact>5&&!hit)hit=i*dt
+        assert.equal(sim.snapshot().feedingX,undefined)
+      }
+      assert.ok(hit>.06&&hit<.12,hit)
+      assert.equal(sim.snapshot().count,2)
+      console.log('RAIL',dt,vz,hit)
+    }finally{sim.dispose()}
   })
 }
