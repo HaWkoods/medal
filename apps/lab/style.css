@@ -89,3 +89,18 @@ dd{font-weight:650;color:var(--blue);font-variant-numeric:tabular-nums}
   #lip{bottom:8px;right:10px;font-size:12px}
   #lip:not([hidden])+#hint{left:8px;transform:none;max-width:calc(100% - 115px);white-space:normal;font-size:11px}
 }
+.luna aside a{color:var(--blue);font-weight:600;font-size:14px;text-underline-offset:4px}
+.luna .credit{color:var(--gold);margin:4px 0 20px;border-bottom:1px solid var(--line);padding-bottom:12px}
+#balance{font-size:34px;display:inline;color:inherit}
+.luna #status{padding:0;min-height:3.3em;font-size:14px}
+.luna .numbers{margin:12px 0}
+.luna .block>h2+p{font-size:14px;line-height:1.8;margin-top:10px}
+.luna .practice{display:inline-block;margin:20px 0 6px}
+.luna dt{font-size:13px}
+.luna #retry{margin-top:10px}
+@media(max-width:590px){
+  .luna .credit{margin:0;padding:0;border:0}
+  #balance{font-size:25px}
+  .luna .numbers{padding:6px;margin:6px 0}
+  .luna .line{margin-top:4px}
+}

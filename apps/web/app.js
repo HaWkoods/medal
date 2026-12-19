@@ -12,7 +12,7 @@ const time=iso=>new Date(iso).toLocaleString('ja-JP',{month:'short',day:'numeric
 const action=(id,text,cls='primary',extra='')=>`<button type="button" data-do="${id}" class="${cls}" ${extra}>${text}</button>`
 const art=(key,w=256,h=108)=>`<canvas data-art="${key}" width="${w}" height="${h}" aria-hidden="true"></canvas>`
 const coin=art('coin',27,27)
-const title=id=>state.games.find(g=>g.id===id)?.title||'旧筐体'
+const title=id=>id==='luna'?'LUNA PIER':state.games.find(g=>g.id===id)?.title||'旧筐体'
 const soundOn=()=>localStorage.sound==='on'
 const favorite=id=>localStorage['fav-'+id]==='yes'
 const go=path=>{location.hash=path}
@@ -67,7 +67,10 @@ function tile(g) {
 }
 function home(){
   const list=state.games.filter(g=>!filter||favorite(g.id))
-  return hero()+resume()+`<a class="lab-entry" href="/lab/"><span class="lab-orb">☾</span><span>3Dメダル実験場 <small>LUNA PIER　プッシャー試作機</small></span><span class="launch">試す${icon('next',16)}</span></a><div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
+  return hero()+resume()+`<div class="pier">
+    <a class="luna-entry" href="/luna/"><span class="lab-orb">☾</span><span>LUNA PIER <small>二段式プッシャー　1枚 / 1往復</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>
+    <a class="lab-entry" href="/lab/">3Dメダル実験場 <small>練習・動作計測</small></a>
+  </div><div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
   <div class="filters">${action('all','すべて','pill','aria-pressed="'+!filter+'"')}${action('favorites',icon('heart',16)+'お気に入り','pill','aria-pressed="'+filter+'"')}</div></div>
   <div class="games">${list.map(tile).join('')||'<p class="empty">ハートを押すと、お気に入りのゲームをここに表示できます。</p>'}</div>
   <div class="section"><h2>${icon('history',24)}最近の履歴</h2><a href="#bank" class="quiet">すべて見る${icon('next',15)}</a></div>
@@ -88,12 +91,12 @@ function records(plays){
   const cost=list.reduce((n,r)=>n+r.stake,0),paid=list.reduce((n,r)=>n+r.delta,0)
   const cards=[['完了回数',fmt(list.length)+' 回'],['総投入',fmt(cost)+' 枚'],['総払出',fmt(paid)+' 枚'],['実測払出率',cost?(paid/cost*100).toFixed(1)+'%':'未集計']]
   return `<h1>${icon(plays?'history':'bank',28)}${plays?routes.history:routes.bank}</h1>
-    ${resume()}${plays?`<div class="stats">${cards.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')}</div><p>決済済みの試験プレイを集計しています。練習と無料補充は含みません。</p>`:
+    ${resume()}${plays?`<div class="stats">${cards.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')}</div><p>決済済みのプレイを集計しています。練習と無料補充は含みません。</p>`:
       `<div class="panel refill"><div><div class="label">所持メダル</div><div class="balance">${coin}<strong>${fmt(state.balance)}</strong> 枚</div>
       <p>残高が100枚未満でプレイ中でないときに、100枚まで無料で補充できます。</p></div>
       ${action('refill',icon('plus',16)+'無料補充','primary',available?'':'disabled')}</div>`}
     <div class="section tools"><h2>${plays?'プレイ一覧':'取引履歴'}</h2>
-    <div><select aria-label="ゲームで絞り込む"><option value="">すべて</option>${state.games.map(g=>`<option value="${g.id}" ${g.id===selected?'selected':''}>${g.title}</option>`).join('')}</select>
+    <div><select aria-label="ゲームで絞り込む"><option value="">すべて</option>${[...state.games,{id:'luna',title:'LUNA PIER'}].map(g=>`<option value="${g.id}" ${g.id===selected?'selected':''}>${g.title}</option>`).join('')}</select>
     <input type="date" aria-label="日付で絞り込む" value="${date}">${date||selected?action('clear','解除','link'):''}</div></div>
     ${rows(list.slice(0,limit),plays)}${list.length>limit?action('more','さらに表示','secondary'):''}`
 }

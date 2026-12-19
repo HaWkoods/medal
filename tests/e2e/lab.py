@@ -66,6 +66,36 @@ def run(browser):
     assert not commands,commands
     assert not errors,errors
     print('PASS: lab, medal, worker, pause, insertion, measurement, download, isolated guest')
+    page.locator('.luna-entry').click()
+    expect(page.locator('#drop')).to_be_enabled(timeout=30000)
+    expect(page.locator('#count')).to_have_text('90')
+    expect(page.locator('#balance')).to_have_text('1,000')
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    with page.expect_response('**/api/luna/play') as play:
+        click('drop')
+    assert play.value.ok,play.value.text()[:200]
+    turn=play.value.json()
+    print('LUNA',turn['receipt'])
+    expect(page.locator('#drop')).to_be_enabled(timeout=20000)
+    expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
+    expect(page.locator('#balance')).to_have_text(str(turn['state']['balance']))
+    picture('luna')
+    page.reload()
+    expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']),timeout=20000)
+    click('right')
+    click('drop')
+    click('pause')
+    expect(page.locator('#pause')).to_have_text('再開')
+    click('skip')
+    expect(page.locator('#drop')).to_be_enabled()
+    page.set_viewport_size({'width':390,'height':840})
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.locator('header a').click()
+    page.goto('http://127.0.0.1:4397/#history')
+    page.locator('select').select_option('luna')
+    expect(page.locator('.rows li')).to_have_count(2)
+    assert not errors,errors
+    print('PASS: double deck, wallet, reload, pause, skip and play history')
     page.close()
 
 if __name__=='__main__':
