@@ -1,0 +1,10 @@
+.env*
+node_modules/
+data/
+*.sqlite*
+*.db*
+*.log
+coverage/
+dist/
+__pycache__/
+screenshots/
