@@ -22,8 +22,8 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 }
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
-export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.46,slotFront:2.65,railZ:-4.68}
-export const cycleEdge=t=>edge(t+1.8)
+export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.012}
+export const cycleEdge=t=>-2.38+1.74*Math.cos(2*Math.PI*t/3.6)
 export function tierLayout(i){
   if(i>=70){
     const j=i-70
@@ -35,7 +35,7 @@ export function tierLayout(i){
     return {...p,x:p.x+.535,y:.16,z:p.z+.06}
   }
   const row=Math.floor(i/10)
-  return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:.054,z:-.548+row*.893+.003*Math.cos(i*7.8)}
+  return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
 }
 export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}

@@ -1,12 +1,12 @@
 import {carousel} from './carousel.js'
 import * as T from './three.module.js'
-import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL,lip,RISE,RUN,TOE} from './physics.js'
-import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial} from './materials.js'
+import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL,lip,RISE,RUN,TOE,TIER,sideGap} from './physics.js'
+import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial,simpleMedals} from './materials.js'
 
-export function display(canvas) {
-  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
+export function display(canvas,invalidate=()=>{}) {
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'high-performance'})
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.05,120)
-  scene.environment=reflections()
+  let environment
   scene.environmentIntensity=1.04
   const board=new T.Group()
   scene.add(board)
@@ -24,19 +24,36 @@ export function display(canvas) {
     parent.add(mesh)
     return mesh
   }
-  const bulbs=[]
+  const cabinet=new T.Group(),stop=new T.Group(),deck=new T.Group(),slots=new T.Group()
+  board.add(cabinet,stop,deck,slots)
   const lamp=new T.SphereGeometry(.084,10,8)
-  function bulb(x,y,z,material){
+  function bulb(x,y,z,material,parent=board){
     const obj=new T.Mesh(lamp,material)
     obj.position.set(x,y,z)
-    board.add(obj)
-    bulbs.push(obj)
+    parent.add(obj)
+
   }
   // Deck, separate brass lip, and the dark return chute.
-  box(0,-.42,(FRONT+BACK)/2,WIDTH,.8,FRONT-BACK,navy)
-  box(0,-.01,(FRONT+BACK)/2,WIDTH,.02,FRONT-BACK,deckMaterial())
+  const surface=deckMaterial()
+  function floor(parent,a,b,w){
+    box(0,-.41,(a+b)/2,w,.78,b-a,navy,parent)
+    box(0,-.01,(a+b)/2,w,.02,b-a,surface,parent)
+  }
+  floor(deck,BACK,FRONT,WIDTH)
+  const {slotX,slotBack,slotFront}=TIER
+  floor(slots,BACK,slotBack,WIDTH)
+  floor(slots,slotBack,slotFront,2*slotX)
+  floor(slots,slotFront,FRONT,WIDTH)
+  const voidMat=led(0x030716),cut=led(0xff6e92)
+  for(const side of [-1,1]){
+    const z=(slotBack+slotFront)/2,w=WIDTH/2-slotX,x=side*(slotX+w/2)
+    box(x,-.59,z,w,.06,slotFront-slotBack,voidMat,slots)
+    box(side*(slotX-.025),0,z,.045,.012,slotFront-slotBack,cut,slots)
+    for(const end of [slotBack,slotFront])box(x,0,end,w,.014,.044,cut,slots)
+    for(let k=0;k<3;k++)box(x,-.53,z+.42*(k-1),w*.56,.015,.048,cut,slots)
+  }
   // Share the sloping face and crest with the rigid body.
-  const ramp=lip()
+  const ramp=lip(),tierRamp=lip(RISE,RUN,TIER.toe)
   const trim=box(0,ramp.y,ramp.z,WIDTH,ramp.thickness,ramp.length,brass)
   trim.rotation.x=-ramp.angle
   box(0,(RISE-.2)/2,FRONT-.018,WIDTH,RISE+.16,.036,navy)
@@ -52,17 +69,18 @@ export function display(canvas) {
     bar.rotation.x=.1
     bulb(i,-.9,5.86,warm)
   }
+  const back=(...args)=>box(...args,cabinet),foot=(...args)=>box(...args,stop)
   // Backboard and marquee.
-  box(0,1.4,-5.8,14.22,6,.5,navy)
-  box(0,2.62,-5.45,13.5,2.42,.22,brass)
-  box(0,2.62,-5.31,13.25,2.21,.085,marquee())
-  box(0,4.13,-5.69,14.45,.46,.86,teal)
-  box(0,4.27,-5.22,14.36,.063,.07,glow)
-  box(0,1.35,-5.3,13.2,.12,.25,pink)
-  for(let j=-13;j<=13;j++)bulb(j*.51,4.01,-5.18,j%2?warm:glow)
-  box(0,TOP+.52,BLOCK-.15,WIDTH,1,.3,steel)
-  box(0,TOP+.34,BLOCK+.02,WIDTH,.44,.05,navy)
-  box(0,TOP+.55,BLOCK+.05,WIDTH,.05,.04,glow)
+  back(0,1.4,-5.8,14.22,6,.5,navy)
+  back(0,2.62,-5.45,13.5,2.42,.22,brass)
+  back(0,2.62,-5.31,13.25,2.21,.085,marquee())
+  back(0,4.13,-5.69,14.45,.46,.86,teal)
+  back(0,4.27,-5.22,14.36,.063,.07,glow)
+  back(0,1.35,-5.3,13.2,.12,.25,pink)
+  for(let j=-13;j<=13;j++)bulb(j*.51,4.01,-5.18,j%2?warm:glow,cabinet)
+  foot(0,TOP+.52,BLOCK-.15,WIDTH,1,.3,steel)
+  foot(0,TOP+.34,BLOCK+.02,WIDTH,.44,.05,navy)
+  foot(0,TOP+.55,BLOCK+.05,WIDTH,.05,.04,glow)
   const pusher=new T.Group()
   board.add(pusher)
   box(0,TOP/2,-2,WIDTH-.02,TOP,4,steel,pusher)
@@ -103,9 +121,35 @@ export function display(canvas) {
   box(0,-.048,-.84,.08,.004,1.6,glow,rail)
   const marker=new T.Mesh(new T.ConeGeometry(.17,.32,4),warm)
   marker.rotation.z=Math.PI;marker.position.set(0,.5,0);rail.add(marker)
+  // Static components in each moving assembly share one draw per material.
+  for(const group of [board,deck,slots,pusher,rail,cabinet,stop]){
+    const batches=new Map()
+    for(const obj of group.children){
+      if(!obj.isMesh||obj===trim||obj.material.transparent)continue
+      const key=obj.material.id+'/'+obj.geometry.id
+      if(!batches.has(key))batches.set(key,[])
+      batches.get(key).push(obj)
+    }
+    for(const objects of batches.values()){
+      if(objects.length<2)continue
+      const batch=new T.InstancedMesh(objects[0].geometry,objects[0].material,objects.length)
+      batch.receiveShadow=true
+      objects.forEach((obj,i)=>{obj.updateMatrix();batch.setMatrixAt(i,obj.matrix);group.remove(obj)})
+      group.add(batch)
+    }
+  }
+  const options=[]
+  board.traverse(obj=>{
+    const m=obj.material
+    if(!m?.isMeshStandardMaterial||m.transparent)return
+    const simple=new T.MeshBasicMaterial({color:m.color,map:m.map})
+    options.push([obj,m,simple])
+  })
   // A single instanced mesh shares the three materials and the same pose buffer.
   const mats=medalMaterials()
-  const mesh=new T.InstancedMesh(medalGeometry(40),mats,CAP)
+  const liteMats=simpleMedals(mats)
+  const high=medalGeometry(40),lite=medalGeometry(20)
+  const mesh=new T.InstancedMesh(high,mats,CAP)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.castShadow=mesh.receiveShadow=true
   mesh.frustumCulled=false;mesh.count=0;board.add(mesh)
@@ -140,7 +184,7 @@ export function display(canvas) {
     light.position.set(x,2.3,.6);board.add(light)
   }
   const dummy=new T.Object3D()
-  let wheel,rolling=false,close=false
+  let wheel,rolling=false,close=false,tier,previous
   let detail=false,low=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
   function project(){
     const size=canvas.getBoundingClientRect()
@@ -149,30 +193,47 @@ export function display(canvas) {
     renderer.setPixelRatio(low?Math.min(.85,740/size.width):Math.min(devicePixelRatio,1.75))
     renderer.setSize(size.width,size.height,false)
     camera.updateProjectionMatrix()
+    invalidate()
   }
   function update(frame,x){
     if(frame.wheel){
       wheel.update(frame,x)
       return
     }
+    if(tier!==!!frame.tier){
+      tier=!!frame.tier
+      slots.visible=tier;deck.visible=!tier
+      const face=tier?tierRamp:ramp
+      trim.position.set(0,face.y,face.z)
+      trim.scale.z=face.length
+      trim.rotation.x=-face.angle
+      stop.position.set(0,tier?TIER.top-TOP:0,tier?TIER.block-BLOCK:0)
+      cabinet.position.z=tier?-1.18:0
+      rail.position.z=tier?TIER.railZ:RAIL.z
+      pusher.scale.y=tier?TIER.top/TOP:1
+    }
     pusher.position.z=frame.edge
     rail.position.x=frame.feedingX??x
+    if(frame===previous)return
+    previous=frame
     mesh.count=frame.count
+    const toe=tier?TIER.toe:TOE
     let count=0
     for(let i=0;i<frame.count;i++){
       dummy.position.fromArray(frame.poses,i*7)
       dummy.quaternion.fromArray(frame.poses,i*7+3)
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
-      const {y,z}=dummy.position
+      const {x:px,y,z}=dummy.position
+      if(tier&&sideGap(px,z))continue
       const onLip=z>FRONT-RUN
-      const level=onLip?TOE+(z-FRONT+RUN)*(RISE-TOE)/RUN:z<frame.edge?TOP:0
+      const level=onLip?toe+(z-FRONT+RUN)*(RISE-toe)/RUN:z<frame.edge?(tier?TIER.top:TOP):0
       const gap=Math.max(0,y-level-HEIGHT/2)
       if(z>FRONT||gap>.14||y<level)continue
       dummy.position.y=level+.012
       dummy.position.x+=.025
       if(!onLip)dummy.position.z-=.025
       dummy.scale.setScalar(1-gap*3)
-      dummy.rotation.set(onLip?-ramp.angle:0,0,0)
+      dummy.rotation.set(onLip?trim.rotation.x:0,0,0)
       dummy.updateMatrix();shadows.setMatrixAt(count++,dummy.matrix)
       dummy.scale.setScalar(1)
     }
@@ -192,6 +253,8 @@ export function display(canvas) {
       camera.position.set(d*Math.cos(pitch)*Math.sin(side),y+d*Math.sin(pitch),z+d*Math.cos(pitch)*Math.cos(side))
       camera.lookAt(0,y,z)
     }
+    const rich=detail||rolling||!low
+    scene.environment=rich?(environment??=reflections()):null
     renderer.shadowMap.enabled=!detail&&!rolling&&!low
     renderer.render(scene,camera)
   }
@@ -209,7 +272,14 @@ export function display(canvas) {
   project()
   return {render,update,orbit,resetView,
     zoom:n=>{zoom=clamp(zoom*n,.75,1.85)},
-    quality:value=>{low=value;project()},
+    quality:value=>{
+      low=value
+      mesh.geometry=low?lite:high
+      mesh.material=low?liteMats:mats
+      for(const [obj,full,simple] of options)obj.material=low?simple:full
+      project()
+    },
+    calls:()=>renderer.info.render.calls,
     mode:kind=>{
       detail=kind==='inspect'
       rolling=kind==='wheel'

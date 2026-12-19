@@ -1,11 +1,12 @@
 import {stats} from './metrics.js'
 import {enable,clink,playDeck} from './sound.js'
-import {STEP} from './physics.js'
+import {STEP,TIER} from './physics.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('view')
 let closeView=false,wheel=false,scene,worker,frame,epoch=0,ready=false,halt=false,inspect=false,sound=false,failed=false
 let mark=0,lastTime=0,lastTick=0,samples=[],intervals=[],bench=null,result=null,engine
+let dirty=true,painted,lastPaint=0
 let spin=!matchMedia('(prefers-reduced-motion: reduce)').matches
 const message=s=>{$('status').textContent=s}
 const send=(kind,payload={})=>worker?.postMessage({kind,epoch,...payload})
@@ -26,6 +27,7 @@ function controls(){
   $('lip').hidden=wheel||inspect
   $('lip').setAttribute('aria-pressed',String(closeView))
   $('lip').textContent=closeView?'全体を表示':'手前を拡大'
+  $('tiers').hidden=preset()!==TIER.count
   $('deck-options').hidden=wheel
   $('wheel-state').hidden=!wheel
   $('settings').textContent=wheel?'ボール抽選':'盤面設定'
@@ -69,6 +71,7 @@ function pause(){
   controls()
 }
 function mode(kind){
+  dirty=true
   const wasWheel=wheel
   wheel=kind==='wheel'
   inspect=kind==='inspect'
@@ -87,7 +90,7 @@ function mode(kind){
 }
 function input(x){
   if($('aim').disabled)return
-  $('aim').value=String(x)
+  dirty=true;$('aim').value=String(x)
 }
 function drop(){
   if(wheel&&(frame?.pocket||frame?.timeout)){
@@ -109,7 +112,7 @@ function complete(t){
   const elapsed=(t-bench.start)/1000
   const ratio=(frame.time-bench.time)/elapsed
   const render=stats(bench.frames),physics=stats(bench.samples)
-  const settings={width:canvas.width,height:canvas.height,quality:$('quality').value}
+  const settings={drawCalls:scene.calls(),width:canvas.width,height:canvas.height,quality:$('quality').value}
   result={version:'0.3.2',engine,measuredAt:new Date().toISOString(),initial:preset(),
     seconds:elapsed,simulatedSeconds:frame.time-bench.time,stepSeconds:STEP,realTimeRatio:ratio,
     framesPerSecond:bench.frames.length/elapsed,frameMs:render,physicsStepMs:physics,
@@ -125,8 +128,11 @@ function animate(t){
     const delta=lastTick?t-lastTick:0
     if(lastTick && !stopped()) intervals.push(delta)
     lastTick=t
-    scene.update(frame,Number($('aim').value))
-    scene.render(spin?Math.min(delta/1000,.05):0)
+    if((!stopped() && frame!==painted)||dirty||(inspect&&spin&&t-lastPaint>32)){
+      dirty=false;painted=frame;lastPaint=t
+      scene.update(frame,Number($('aim').value))
+      scene.render(spin?Math.min(delta/1000,.05):0)
+    }
     if(bench){
       if(!bench.start){
         bench.start=t;bench.time=frame.time;bench.samples=[]
@@ -154,6 +160,7 @@ function receive({data}){
   const fallen=frame?Math.max(0,data.fallen-frame.fallen):0
   const wheelChanged=wheel&&(!frame||data.inserted!==frame.inserted||data.pocket!==frame.pocket||data.timeout!==frame.timeout)
   frame=data
+  dirty=true
   if(wheelChanged){
     $('pocket').textContent=data.pocket?'入賞　'+data.pocket+' 番':data.timeout?'時間切れ':data.inserted?'抽選中':'投下待ち'
     if(data.pocket||data.timeout){halt=true;send('pause',{value:true})}
@@ -173,11 +180,12 @@ function receive({data}){
     samples.push(...data.samples)
     if(bench?.start)bench.samples.push(...data.samples)
   }
-  for(const name of ['count','inserted','fallen']){
-    const txt=String(data[name])
+  for(const name of ['count','inserted','fallen','transferred','lost']){
+    const txt=String(data[name]??0)
     if($(name).textContent!==txt)$(name).textContent=txt
   }
 }
+$('aim').oninput=()=>{dirty=true}
 $('board').onclick=()=>mode('board')
 $('inspect').onclick=()=>mode('inspect')
 $('wheel').onclick=()=>mode('wheel')
@@ -188,6 +196,7 @@ $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)
 $('quality').onchange=()=>{scene.quality($('quality').value==='low');clearWindow()}
 function camera(focus){
+  dirty=true
   closeView=focus
   scene.resetView(focus)
   controls()
@@ -233,20 +242,21 @@ canvas.onpointerdown=e=>{
 }
 canvas.onpointermove=e=>{
   if(!drag||bench)return
-  scene.orbit(e.clientX-drag[0],e.clientY-drag[1])
+  dirty=true;scene.orbit(e.clientX-drag[0],e.clientY-drag[1])
   drag=[e.clientX,e.clientY]
 }
 canvas.onlostpointercapture=()=>{drag=null}
 canvas.onwheel=e=>{
   if(!ready||bench)return
   e.preventDefault()
-  scene.zoom(e.deltaY>0?.91:1.1)
+  dirty=true;scene.zoom(e.deltaY>0?.91:1.1)
 }
 canvas.onkeydown=e=>{
   if(!ready||bench)return
+  dirty=true
   if(e.key.startsWith('Arrow')){
     e.preventDefault();spin=false
-    scene.orbit(e.key==='ArrowLeft'?-24:e.key==='ArrowRight'?24:0,e.key==='ArrowUp'?-24:e.key==='ArrowDown'?24:0)
+    dirty=true;scene.orbit(e.key==='ArrowLeft'?-24:e.key==='ArrowRight'?24:0,e.key==='ArrowUp'?-24:e.key==='ArrowDown'?24:0)
   }else if(e.key==='+'||e.key==='-')scene.zoom(e.key==='+'?1.12:.89)
   else if(e.key===' '&&!e.repeat){e.preventDefault();drop()}
 }
@@ -260,9 +270,10 @@ async function boot(){
   controls()
   try {
     const {display}=await import('./render.js')
-    if(!canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'}))
+    if(!canvas.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'}))
       return fail('WebGL 2 が使えるブラウザとグラフィック設定で開いてください。')
-    scene=display(canvas)
+    scene=display(canvas,()=>{dirty=true})
+    scene.quality($('quality').value==='low')
     worker=new Worker('./worker.js',{type:'module'})
     worker.onmessage=receive
     worker.onerror=()=>fail('物理エンジンを読み込めません。npm run setup:lab を実行して再読み込みしてください。')
