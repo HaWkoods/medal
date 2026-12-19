@@ -1,5 +1,5 @@
 """Smoke test the actual WebGL/WASM app in isolation from the main ledger."""
-import os, subprocess, tempfile
+import os, re, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
@@ -67,7 +67,31 @@ def run(browser):
     expect(page.locator('#inserted')).to_have_text('1',timeout=12000)
     click('wheel')
     click('drop')
-    expect(page.locator('#pocket')).to_contain_text('入賞',timeout=16000)
+    pocket=page.locator('#pocket')
+    # Click timing varies with the browser. The real rotor has two valid terminal states.
+    expect(pocket).to_have_text(re.compile(r'^(入賞\s+(?:[1-9]|1[0-2])\s*番|時間切れ)$'),timeout=16000)
+    expect(page.locator('#drop')).to_have_text('もう一度')
+    outcome=pocket.inner_text()
+    print('WHEEL UI',outcome)
+    expect(page.locator('#fallen')).to_have_text('0' if outcome=='時間切れ' else '1')
+    # Separately require a winning launch in browser WASM at a reproducible phase.
+    winner=page.evaluate("""async()=>{
+      const {default:R}=await import('/lab/rapier.mjs')
+      const {makeWheel}=await import('/lab/wheel.js')
+      const {STEP}=await import('/lab/physics.js')
+      await R.init()
+      const wheel=makeWheel(R,STEP,0)
+      try{
+        if(!wheel.drop(0))throw Error('Central launch failed')
+        for(let i=0;i<8/STEP;i++){
+          wheel.step()
+          const f=wheel.snapshot()
+          if(f.pocket||f.timeout)return f.pocket
+        }
+      }finally{wheel.dispose()}
+    }""")
+    print('WHEEL phase 0',winner)
+    assert winner==11
     picture('wheel')
     click('drop')
     expect(page.locator('#pocket')).to_have_text('投下待ち')

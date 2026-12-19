@@ -1,7 +1,7 @@
 // Isolate the fixed-step simulation from the HTTP loop. The browser never submits a result.
 import {parentPort} from 'node:worker_threads'
 import R from '../lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {makeWorld,STEP,TIER} from '../lab/physics.js'
+import {makeWorld,STEP,TIER,CYCLE_TICKS} from '../lab/physics.js'
 await R.init()
 parentPort.on('message',({lane,saved})=>{
   let sim
@@ -11,7 +11,7 @@ parentPort.on('message',({lane,saved})=>{
     const frames=[]
     let peak=0,knock=0,slide=0
     // Record 40 Hz for presentation. All contacts still run at 120 Hz or faster.
-    for(let i=1;i<=432;i++){
+    for(let i=1;i<=CYCLE_TICKS;i++){
       peak=Math.max(peak,sim.step())
       knock=Math.max(knock,sim.contact.edge)
       slide=Math.max(slide,sim.contact.slide)
