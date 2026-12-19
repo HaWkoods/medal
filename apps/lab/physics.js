@@ -1,4 +1,4 @@
-// One unit is 25 mm. The rendered bevels and lettering have no collision geometry.
+// One unit is 25 mm. Only the outer profile, not the engraving, collides.
 export const STEP=1/120
 export const HEIGHT=.096
 export const CAP=1100
@@ -10,6 +10,14 @@ export const G=392.4
 export const edge=t=>-2.60-1.52*Math.cos(2*Math.PI*t/3.6)
 export const BLOCK=-4.2
 export const WIDTH=13.1
+export const RIM=.024
+export const RISE=.155
+export const RUN=.76
+export function lip(rise=RISE){
+  const angle=Math.atan2(rise,RUN),thickness=.06
+  return {angle,thickness,length:Math.hypot(RUN,rise),
+    y:(rise-thickness*Math.cos(angle))/2,z:FRONT-(RUN-thickness*Math.sin(angle))/2}
+}
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
@@ -31,16 +39,16 @@ export function layout(i){
   }
   const row=Math.floor(i/11)
   return {x:(i%11-5)*1.115+(row%2?.28:-.28)+.041*Math.sin(i*11.3),
-    y:.054,z:-2.48+row+.033*Math.cos(i*5.2)}
+    y:.054,z:-3.45+row+.033*Math.cos(i*5.2)}
 }
 export function initial(i) {
   const j=i%100
   const row=Math.floor(j/12)
   if(j>=96)return {x:(j-97.5)*1.25,y:TOP+.054+Math.floor(i/100)*.1,z:-3.23}
-  return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/100)*.1,z:-2.44+row*.999}
+  return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/100)*.1,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM}={}) {
   if(![1,100,500,1000].includes(count))throw Error('unsupported preset')
   const world=new R.World({x:0,y:-G,z:0})
   world.timestep=dt
@@ -56,6 +64,11 @@ export function makeWorld(R,count,dt=STEP) {
     return body
   }
   slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
+  if(rise){
+    const {angle,y,z,thickness,length}=lip(rise)
+    const ramp=slab(0,y,z,WIDTH,thickness,length)
+    ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
+  }
   for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)
   slab(0,1,BACK-.1,WIDTH,4,.2)
   const plate=slab(0,TOP/2,edge(0)-2,WIDTH-.02,TOP,4,true)
@@ -63,7 +76,9 @@ export function makeWorld(R,count,dt=STEP) {
   function add(pos,launch=false) {
     const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z)
       .setLinearDamping(.17).setAngularDamping(2.8).setCcdEnabled(launch))
-    const shape=R.ColliderDesc.cylinder(HEIGHT/2,.5).setContactSkin(.005).setMass(settings.mass)
+    const shape=rim?R.ColliderDesc.roundCylinder(HEIGHT/2-rim,.5-rim,rim)
+      :R.ColliderDesc.cylinder(HEIGHT/2,.5)
+    shape.setContactSkin(.005).setMass(settings.mass)
       .setFriction(settings.friction).setRestitution(settings.bounce)
     world.createCollider(shape,body)
     if(!launch && count===100){
