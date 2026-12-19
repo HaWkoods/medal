@@ -1,10 +1,13 @@
 name: Medal checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -18,9 +21,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.55.0
-      - run: python -m playwright install --with-deps chromium
+      - run: google-chrome --version
       - run: npm run test:e2e
         env:
+          MEDAL_CHROME: 'chrome'
           MEDAL_SCREENSHOTS: '1'
       - uses: actions/upload-artifact@v4
         if: always()

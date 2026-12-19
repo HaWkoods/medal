@@ -97,7 +97,7 @@ if __name__ == '__main__':
             env={**os.environ,'MEDAL_DB':str(Path(tmp)/'test.sqlite'),'PORT':'4398'})
         try:
             assert b'4398' in app.stdout.readline()
-            browser=p.chromium.launch()
+            browser=p.chromium.launch(channel=os.getenv('MEDAL_CHROME'))
             check(browser,'http://127.0.0.1:4398/')
             browser.close()
         finally:
