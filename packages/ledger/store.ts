@@ -1,3 +1,5 @@
+import type { Turn } from '../../apps/api/luna.ts'
+import { TIER } from '../../apps/lab/physics.js'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -27,6 +29,8 @@ export function openStore(file: string) {
   const db = new DatabaseSync(file)
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;')
   db.exec(readFileSync(new URL('../../db/migrations/001.sql', import.meta.url), 'utf8'))
+
+  db.exec(readFileSync(new URL('../../db/migrations/002.sql', import.meta.url), 'utf8'))
 
   function transaction<T>(run: () => T) {
     db.exec('BEGIN IMMEDIATE')
@@ -120,5 +124,61 @@ export function openStore(file: string) {
       return { ...wallet(owner), history, active: active(owner) ?? null, games: fixtures }
     })
   }
-  return { create, command, snapshot, has: (owner: string) => !!wallet(owner), close: () => db.close() }
+  // Only a small display frame is needed to resume at a turn boundary.
+  function lunaState(owner:string){
+    const board=db.prepare('SELECT frame,round_id FROM luna_board WHERE owner=?').get(owner)
+    return {...wallet(owner),active:!!active(owner),frame:board?JSON.parse(String(board.frame)):null,round:board?.round_id??null}
+  }
+
+  async function luna(owner:string,raw:unknown,compute:(lane:number,saved:unknown)=>Promise<Turn>){
+    if(!raw||typeof raw!=='object')throw new Rejected('invalid')
+    const {id,version,lane,rules}=raw as {id:string,version:number,lane:number,rules:number}
+    if(Object.keys(raw).length!==4||!validID(id)||rules!==1||!Number.isSafeInteger(version)||
+        !Number.isInteger(lane)||Math.abs(lane)>119)throw new Rejected('invalid')
+    const payload=JSON.stringify({kind:'luna',id,version,lane,rules})
+    function check(){
+      const w=wallet(owner)
+      if(!w)throw new Rejected('session')
+      const old=db.prepare('SELECT payload,receipt FROM request WHERE owner=? AND id=?').get(owner,id)
+      if(old){
+        if(old.payload!==payload)throw new Rejected('conflict')
+        return {receipt:JSON.parse(String(old.receipt)),state:lunaState(owner),frames:[]}
+      }
+      if(w.version!==version)throw new Rejected('stale')
+      if(active(owner))throw new Rejected('busy')
+      if(w.balance<1)throw new Rejected('insufficient')
+      return null
+    }
+    const old=check()
+    if(old)return old
+    const row=db.prepare('SELECT metadata,world FROM luna_board WHERE owner=?').get(owner)
+    const saved=row?{...JSON.parse(String(row.metadata)),bytes:row.world}:null
+    const turn=await compute(lane,saved)
+    // The first check may be stale after the worker returns. Never hold a DB lock while simulating.
+    return transaction(()=>{
+      const replay=check()
+      if(replay)return replay
+      const {events,metadata,bytes,frames}=turn
+      const front=events.filter(e=>e.type==='front'),side=events.filter(e=>e.type==='side')
+      const prize=front.length
+      const ids=new Set<number>(saved?saved.coins.map((c:{id:number})=>c.id):Array.from({length:TIER.count},(_,i)=>i+1))
+      ids.add(TIER.count+(saved?.inserted??0)+1)
+      for(const c of [...front,...side,...metadata.coins])if(!ids.delete(c.id))throw new Error('重複または未知の個体')
+      const last=frames.at(-1)
+      if(!last||ids.size||metadata.coins.length!==last.count||metadata.inserted!==(saved?.inserted??0)+1||
+        metadata.fallen!==(saved?.fallen??0)+prize||metadata.lost!==(saved?.lost??0)+side.length)
+        throw new Error('盤面の収支が一致しません')
+      const round=randomUUID()
+      db.prepare("INSERT INTO round VALUES (?,?,?,?,?,?,'active',?,NULL)").run(round,owner,'luna',rules,1,prize,now())
+      post(owner,'stake',-1,id,round)
+      closeRound(owner,{id:round,game:'luna',rules,stake:1,prize,status:'active'},id,false)
+      db.prepare('INSERT INTO luna_play VALUES(?,?,?)').run(round,lane,JSON.stringify(events))
+      db.prepare('INSERT OR REPLACE INTO luna_board VALUES(?,?,?,?,?)')
+        .run(owner,round,JSON.stringify(metadata),bytes,JSON.stringify(last))
+      const receipt={...wallet(owner),round,prize,side:side.length,transfer:events.filter(e=>e.type==='transfer').length}
+      db.prepare('INSERT INTO request VALUES(?,?,?,?)').run(owner,id,payload,JSON.stringify(receipt))
+      return {receipt,state:lunaState(owner),frames}
+    })
+  }
+  return { create, command, snapshot, lunaState, luna, has: (owner: string) => !!wallet(owner), close: () => db.close() }
 }

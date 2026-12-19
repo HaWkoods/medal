@@ -125,10 +125,14 @@ function complete(t){
 function animate(t){
   if(failed)return
   if(frame && !document.hidden){
+    if(stopped()&&!dirty&&!(inspect&&spin&&t-lastPaint>32)||!stopped()&&!dirty&&painted===frame){
+      requestAnimationFrame(animate)
+      return
+    }
     const delta=lastTick?t-lastTick:0
     if(lastTick && !stopped()) intervals.push(delta)
     lastTick=t
-    if((!stopped() && frame!==painted)||dirty||(inspect&&spin&&t-lastPaint>32)){
+    {
       dirty=false;painted=frame;lastPaint=t
       scene.update(frame,Number($('aim').value))
       scene.render(spin?Math.min(delta/1000,.05):0)

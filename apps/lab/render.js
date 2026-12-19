@@ -211,6 +211,7 @@ export function display(canvas,invalidate=()=>{}) {
       cabinet.position.z=tier?-1.18:0
       rail.position.z=tier?TIER.railZ:RAIL.z
       pusher.scale.y=tier?TIER.top/TOP:1
+      pusher.scale.z=tier?1.25:1
     }
     pusher.position.z=frame.edge
     rail.position.x=frame.feedingX??x

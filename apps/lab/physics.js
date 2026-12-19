@@ -68,6 +68,7 @@ export function initial(i) {
 
 export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}={}) {
   const tier=count===TIER.count
+  const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
   if(saved&&(!tier||saved.format!==1||saved.engine!==R.version()))throw Error('盤面の保存版が異なります')
   if(!tier&&![1,100,500,1000].includes(count))throw Error('unsupported preset')
@@ -104,7 +105,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}
     }
     for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)
     slab(0,1,BACK-.1,WIDTH,4,.2)
-    plate=slab(0,top/2,travel(0)-2,WIDTH-.02,top,4,true)
+    plate=slab(0,top/2,travel(0)-halfDepth,WIDTH-.02,top,halfDepth*2,true)
     slab(0,top+.52,block-.15,WIDTH,1,.3)
   }
   function add(pos,launch=false) {
@@ -148,7 +149,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}
     world.timestep=dt/subdivisions
     for(let part=1;part<=subdivisions;part++){
       const t=(tick-1+part/subdivisions)*dt
-      plate.setNextKinematicTranslation({x:0,y:top/2,z:travel(t)-2})
+      plate.setNextKinematicTranslation({x:0,y:top/2,z:travel(t)-halfDepth})
       world.step()
     }
     contact.impact=contact.edge=contact.slide=0
