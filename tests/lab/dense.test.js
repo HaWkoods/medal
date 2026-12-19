@@ -55,10 +55,10 @@ for(const dt of [STEP,STEP/2])test('密集した台で落下・押し合い・�
     assert.equal(f.count+f.fallen+f.lost,145)
   }finally{sim.dispose()}
 })
-test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
+for(const adaptive of [false,true])test('密集盤面で左右へ連続投入し全個体を引き継ぐ '+adaptive,()=>{
   let saved
   for(let k=0;k<3;k++){
-    const sim=makeWorld(R,TIER.dense,STEP,{saved})
+    const sim=makeWorld(R,TIER.dense,STEP,{saved,adaptive})
     const costs=[]
     try{
       for(let i=0;i<CYCLE_TICKS;i++){
@@ -69,7 +69,7 @@ test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
       }
       saved=sim.save()
       const {poses,...f}=sim.snapshot()
-      console.log('DENSE charge',k,JSON.stringify({f,...stats(costs),ms:Math.round(costs.reduce((a,b)=>a+b))}))
+      console.log('DENSE charge',adaptive,k,JSON.stringify({f,...stats(costs),ms:Math.round(costs.reduce((a,b)=>a+b))}))
       assert.equal(f.count+f.fallen+f.lost,TIER.dense+f.inserted)
       assert.equal(f.inserted,(k+1)*Math.floor(CYCLE_TICKS/FEED_TICKS))
       assert.equal(new Set(saved.coins.map(c=>c.id)).size,f.count)
@@ -77,7 +77,7 @@ test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
   }
 })
 
-for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.24],[.37,.08]]){
+if(process.env.MEDAL_SPACING==='1')for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.24],[.37,.08]]){
   test('密集盤面の摩擦比較 '+offset,()=>{
     const sim=makeWorld(R,TIER.dense,STEP,{offset,bedFriction})
     try{

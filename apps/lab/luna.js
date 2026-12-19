@@ -99,7 +99,7 @@ async function sync(){
   finally{
     busy=false
     controls()
-    if(refreshNeeded&&!pending())void sync()
+    if(refreshNeeded&&state&&!pending())void sync()
   }
 }
 function handleError(err){
@@ -137,8 +137,12 @@ function present(t){
   const next=readFrame(t.latest)
   t.latest=null
   show(next)
-  result(t.spent,next.transferred-t.before.transferred,next.lost-t.before.lost,next.fallen-t.before.fallen)
-  controls()
+  const counters=[t.spent,next.transferred-t.before.transferred,next.lost-t.before.lost,next.fallen-t.before.fallen]
+  if(counters.some((n,i)=>n!==t.counters?.[i])){
+    t.counters=counters
+    result(...counters)
+    controls()
+  }
 }
 async function play(lanes){
   const command={id:crypto.randomUUID(),lane:lanes[0],version:state.version,rules:state.rules}

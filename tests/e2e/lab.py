@@ -157,12 +157,30 @@ def run(browser):
     page.locator('#board-type').select_option('2')
     expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']))
     expect(page.locator('#balance')).to_have_text(f"{shot['balance']:,}")
+    # A burst longer than a stroke's rail travel must carry over once, with no repeats.
+    plays=[]
+    page.on('response',lambda r:plays.append(r) if r.url.endswith('/api/luna/play') else None)
+    page.evaluate("""()=>{
+      const aim=document.querySelector('#aim'),drop=document.querySelector('#drop')
+      for(let i=0;i<26;i++){
+        aim.value=String(Math.round(104*Math.sin(i*1.27)))
+        drop.click()
+      }
+    }""")
+    expect(page.locator('#replay')).to_be_visible()
+    expect(page.locator('#board-type')).to_be_enabled(timeout=35000)
+    receipts=[stream(r)[-1]['receipt'] for r in plays]
+    print('LUNA burst',receipts)
+    assert len(receipts)==2 and sum(r['stake'] for r in receipts)==26
+    assert receipts[-1]['balance']==shot['balance']-26+sum(r['prize'] for r in receipts)
+    expect(page.locator('#balance')).to_have_text(f"{receipts[-1]['balance']:,}")
+    expect(page.locator('#pending')).to_be_hidden()
     page.set_viewport_size({'width':390,'height':840})
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.locator('header a').click()
     page.goto('http://127.0.0.1:4397/#history')
     page.locator('select').select_option('luna')
-    expect(page.locator('.rows li')).to_have_count(2)
+    expect(page.locator('.rows li')).to_have_count(4)
     assert not errors,errors
     print('PASS: double deck, wallet, reload, pause, skip and play history')
     page.close()
