@@ -17,7 +17,7 @@ def check(browser, url):
         expect(page.locator('main')).to_contain_text(text)
     def shot(name):
         if os.getenv('MEDAL_SCREENSHOTS'):
-            page.screenshot(path='screenshots/'+name+'.png', full_page=True)
+            page.screenshot(path='screenshots/'+name+'.png', full_page=True, timeout=20000)
     page.goto(url)
     see('1,000')
     for width,height in [(1440,1000),(768,1024),(360,800),(844,390)]:
@@ -67,6 +67,8 @@ def check(browser, url):
     click('finish')
     see('差引 -10')
     expect(other.locator('.balance')).to_contain_text('1,005')
+    other.close()
+    page.bring_to_front()
     page.locator('nav a[href="#history"]').click()
     see('116.7%')
     page.locator('select').select_option('reef')
@@ -79,7 +81,6 @@ def check(browser, url):
     click('settings')
     page.keyboard.press('Escape')
     expect(page.locator('dialog')).not_to_be_visible()
-    other.close()
     page.set_viewport_size({'width':360,'height':800})
     page.locator('nav a[href="#home"]').click()
     page.locator('.tile .primary').first.click()

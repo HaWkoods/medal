@@ -108,3 +108,29 @@ test('HTTP 同時操作、セッション分離、異なるオリジンの検査
   assert.equal((await (await post('state',cookie)).json()).balance,990)
   assert.equal((await (await post('session')).json()).balance,1000)
 })
+test('旧データの8枚を同時に補充すると92枚だけ加算される', t=>{
+  const {file,state} = fixture(t)
+  // Import an independent legacy fixture. The two current games alone produce multiples of five.
+  const legacy=new DatabaseSync(file)
+  legacy.exec(`
+    INSERT INTO wallet VALUES('legacy',8,1);
+    INSERT INTO ledger VALUES('legacy',1,'import','grant',8,8,NULL,'2026-12-01T00:00:00Z');
+  `)
+  legacy.close()
+  const peer=openStore(file)
+  try {
+    const refill={kind:'refill',version:1,id:randomUUID()}
+    peer.command('legacy',refill)
+    assert.throws(()=>peer.command('legacy',{...refill,id:randomUUID()}),/stale/)
+    const after=peer.snapshot('legacy')
+    assert.equal(after.balance,100)
+    assert.deepEqual(after.history.map(x=>x.delta),[92,8])
+    assert.equal(state().balance,1000)
+  } finally {peer.close()}
+})
+test('試験サーバーは本番モードで起動しない', t=>{
+  const original=process.env.NODE_ENV
+  t.after(()=>{if(original===undefined)delete process.env.NODE_ENV;else process.env.NODE_ENV=original})
+  process.env.NODE_ENV='production'
+  assert.throws(()=>server(':memory:'),/開発環境専用/)
+})

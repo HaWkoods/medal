@@ -1,8 +1,10 @@
 # 技術構成とディレクトリ v0.1.0
 
+第1段階の実装構成は[ADR 001](adr/001-local.md)に記録した。以下は移行先の候補を含む。
+
 ## 採用案
 
-TypeScriptの単一リポジトリをpnpm workspaceで管理する。第1段階はReactとViteで広場と共通操作を作る。Node.js APIとPostgreSQLでプレイと台帳を管理する。Supabaseを認証・DBの候補、Vercelをフロント配信候補とする。費用や運用先は未確定。
+TypeScriptの単一リポジトリをpnpm workspaceで管理する。画面規模に応じてReactとViteを検討する。Node.js APIとPostgreSQLでプレイと台帳を管理する。Supabaseを認証・DBの候補、Vercelをフロント配信候補とする。費用や運用先は未確定。
 
 2Dは必要に応じてPhaser、3DはThree.jsを遅延読込する。物理演算はRapierの2D・3Dを候補とし、先に小規模な衝突試験で評価する。長時間の物理計算は専用ワーカーで実行し、DBロックを保持したまま計算しない。初期の離散抽選では物理ライブラリを読み込まない。
 
