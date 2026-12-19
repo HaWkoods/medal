@@ -3,6 +3,32 @@ import os, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
+def export_replay(page,frames):
+    # Render every recorded pose, independent of host rendering speed.
+    from base64 import b64decode
+    dest=Path('screenshots/replay')
+    dest.mkdir(exist_ok=True,parents=True)
+    page.evaluate("""async()=>{
+      const {display}=await import('/lab/render.js')
+      const canvas=document.createElement('canvas')
+      canvas.width=740
+      canvas.height=520
+      const view=display(canvas)
+      view.quality(true)
+      window.pose=(f,angle)=>{
+        const poses=new Float32Array(Uint8Array.from(atob(f.poses),c=>c.charCodeAt(0)).buffer)
+        view.resetView()
+        if(angle){view.orbit(85,-60);view.zoom(1.28)}
+        view.update({...f,poses},0)
+        view.render(0)
+        return canvas.toDataURL('image/jpeg',0.94).split(',')[1]
+      }
+    }""")
+    for i,f in enumerate(frames):
+        for angle in [0,1]:
+            jpg=page.evaluate('([f,a])=>window.pose(f,a)',[f,angle])
+            (dest/f'view{angle}-{i:03}.jpg').write_bytes(b64decode(jpg))
+
 def run(browser):
     page=browser.new_page(viewport={'width':1440,'height':940}, locale='ja-JP')
     page.set_default_timeout(30000)
@@ -95,6 +121,8 @@ def run(browser):
     }""")
     print('LUNA idle draws',idle)
     assert idle==0
+    if os.getenv('MEDAL_REPLAY')=='1':
+        export_replay(page,turn['frames'])
     page.reload()
     expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']),timeout=20000)
     click('right')
