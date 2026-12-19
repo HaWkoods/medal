@@ -13,7 +13,7 @@ const files = new Map([
 // Keep the development lab separate from authenticated wallet operations.
 const lab = new Map<string,string>([
   ['/luna/', 'luna.html'], ['/lab/luna.js', 'luna.js'], ['/lab/', 'index.html'], ['/lab/style.css','style.css'],
-  ...['main','render','materials','physics','worker','metrics','sound','wheel','carousel'].map(
+  ...['main','input','render','materials','physics','worker','metrics','sound','wheel','carousel'].map(
     name => ['/lab/'+name+'.js',name+'.js'] as [string,string]),
   ['/lab/three.module.js','node_modules/three/build/three.module.js'],
   ['/lab/three.core.js','node_modules/three/build/three.core.js'],
@@ -52,7 +52,7 @@ export function server(file: string) {
         res.writeHead(200,{'Content-Type':files.get(url)+'; charset=utf-8'})
         return res.end(data)
       }
-      if (req.method !== 'POST' || !['/api/session','/api/state','/api/command','/api/luna/state','/api/luna/play'].includes(url))
+      if (req.method !== 'POST' || !['/api/session','/api/state','/api/command','/api/luna/state','/api/luna/play','/api/luna/feed'].includes(url))
         return reply(404,{error:'missing'})
       if (req.headers.origin !== 'http://'+host || req.headers['content-type'] !== 'application/json')
         return reply(403,{error:'origin'})
@@ -66,17 +66,34 @@ export function server(file: string) {
         store.create(owner)
         res.setHeader('Set-Cookie','medal='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000')
       }
-      if(url==='/api/luna/state')return reply(200,store.lunaState(owner))
-      if (url !== '/api/command' && url !== '/api/luna/play') return reply(200,store.snapshot(owner))
+      if (url !== '/api/command' && !url.startsWith('/api/luna/')) return reply(200,store.snapshot(owner))
       let body = ''
       for await (const chunk of req) {
         body += chunk
         if (body.length > 2048) return reply(413,{error:'invalid'})
       }
-      if(url==='/api/luna/play')return reply(200,await store.luna(owner,JSON.parse(body),machine.compute))
+      if(url==='/api/luna/state')return reply(200,store.lunaState(owner,JSON.parse(body||'{}')?.rules===2?2:1))
+      if(url==='/api/luna/feed')return reply(200,machine.feed(owner,JSON.parse(body)))
+      if(url==='/api/luna/play'){
+        const input=JSON.parse(body)
+        if(req.headers.accept!=='application/x-ndjson')return reply(200,await store.luna(owner,input,machine.compute))
+        const send=(value:unknown)=>{
+          if(res.destroyed)return
+          if(!res.headersSent)res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8'})
+          res.write(JSON.stringify(value)+'\n')
+        }
+        const result=await store.luna(owner,input,(lane,saved,setup)=>
+          machine.compute(lane,saved,setup,{owner,id:input.id,send}))
+        send({receipt:result.receipt,state:result.state})
+        return res.end()
+      }
       const receipt = store.command(owner,JSON.parse(body))
       reply(200,{ receipt, state: store.snapshot(owner) })
     } catch (e) {
+      if(res.headersSent){
+        if(!(e instanceof Rejected))console.error(e)
+        return res.end(JSON.stringify({error:e instanceof Rejected?e.message:'server'})+'\n')
+      }
       if (e instanceof Rejected) return reply(409,{error:e.message})
       if (e instanceof SyntaxError) return reply(400,{error:'invalid'})
       console.error(e)

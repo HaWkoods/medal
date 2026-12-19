@@ -104,3 +104,9 @@ dd{font-weight:650;color:var(--blue);font-variant-numeric:tabular-nums}
   .luna .numbers{padding:6px;margin:6px 0}
   .luna .line{margin-top:4px}
 }
+
+#drop{touch-action:none;user-select:none;-webkit-user-select:none}
+#pending{font-size:13px;color:var(--blue);margin:4px 0}
+.luna #replay button{padding-inline:10px;font-size:13px}
+.luna .credit{margin-bottom:10px}
+#spent{color:var(--gold);font-variant-numeric:tabular-nums}

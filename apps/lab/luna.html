@@ -34,21 +34,23 @@
   <div class="block">
     <div class="heading"><h2>所持メダル</h2><a href="/#bank">バンクへ ›</a></div>
     <div class="credit"><strong id="balance">–</strong> 枚</div>
-    <div class="line"><b>今回の結果</b><small>盤面 <span id="count">–</span> 枚</small></div>
+    <label class="line" for="board-type">台を選ぶ<select id="board-type"><option value="2">密集 144枚</option><option value="1">標準 90枚</option></select></label>
+    <div class="line"><b>今回の投入 <span id="spent">0</span> 枚</b><small>盤面 <span id="count">–</span> 枚</small></div>
     <div class="numbers"><div>下段へ<strong id="transferred">–</strong></div><div>横穴<strong id="lost">–</strong></div><div>払出<strong id="fallen">–</strong></div></div>
+    <div id="pending" hidden>投入待ち <b id="waiting">0</b> 枚</div>
     <p id="status" role="status"></p>
-    <div id="replay" class="line" hidden><button id="pause">一時停止</button><button id="skip">演出を省略</button></div>
+    <div id="replay" class="line" hidden><button id="pause">表示を一時停止</button><button id="skip">演出を省略</button></div>
     <button id="retry" hidden>再確認する</button>
   </div>
   <div class="block">
     <h2>遊び方</h2>
-    <p>位置を決めて1枚投入すると、台が1往復します。上段が引くとメダルが下段に落ち、次の前進で手前を押します。</p>
+    <p>位置を選んで1枚投入。動いている間も、連打や長押しで追加できます。レールに入りきらない分は次の往復に続きます。</p>
     <dl>
       <div><dt>手前の金色の縁を越えて落下</dt><dd>1枚ずつ</dd></div>
       <div><dt>左右のピンクの横穴に落下</dt><dd>0枚</dd></div>
     </dl>
-    <small>結果と盤面は再生前に自動保存されます。途中で広場に戻っても続きから遊べます。</small>
-    <label for="quality" class="line">描画品質<select id="quality"><option value="low" selected>軽量</option><option value="fine">標準</option></select></label>
+    <small>台ごとに盤面を保存。往復の終わりに投入分と払出を精算します。表示を止めても計算は続きます。</small>
+    <label for="quality" class="line">描画品質<select id="quality"><option value="low" selected>軽量</option><option value="fast">速度優先</option><option value="fine">標準</option></select></label>
     <a class="practice" href="/lab/">実験場で練習する ›</a>
     <small>練習では所持枚数は変わりません。</small>
   </div>

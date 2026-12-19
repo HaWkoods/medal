@@ -22,10 +22,15 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 }
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
-export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
+export const TIER={count:90,dense:144,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
+export const isTier=count=>count===TIER.count||count===TIER.dense
+export const DENSE_OFFSET=.18
+export const DENSE_FRICTION=.10
 export const CYCLE_SECONDS=4
 export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
 export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
+// The dense machine has a longer forward reach. Keep the same retracted limit and duration.
+const denseEdge=(t,offset)=>cycleEdge(t)+offset*(1+Math.cos(2*Math.PI*t/CYCLE_SECONDS))/2
 function restoredTick(saved,engine){
   // Both drive profiles meet at the same forward limit. Preserve the bodies and elapsed cycles.
   const period=saved.format===1?432:saved.format===2?CYCLE_TICKS:0
@@ -33,7 +38,22 @@ function restoredTick(saved,engine){
     throw Error('盤面の保存版が異なります')
   return saved.tick/period*CYCLE_TICKS
 }
+// Fill the empty pairs between base discs, keeping the two front overhangs.
+const bridges=Array.from({length:40},(_,i)=>i).filter(i=>i%10!==9&&![6,13,28].includes(i))
 export function tierLayout(i){
+  if(i>=136){
+    const a=tierLayout([65,68,71,73,76,78,80,82][i-136])
+    return {x:a.x+.54,y:TIER.top+.165,z:a.z+.14}
+  }
+  if(i>=123){
+    const j=[1,4,8,12,16,20,23,27,30,32,34,36,38][i-123]
+    const a=tierLayout(j)
+    return {x:a.x+.14+.009*Math.cos(i),y:.278,z:a.z+.22}
+  }
+  if(i>=90){
+    const a=tierLayout(bridges[i-90])
+    return {x:a.x+.535+.009*Math.sin(7*i),y:.164,z:a.z+.06+.005*Math.cos(5*i)}
+  }
   if(i>=85){
     // Leave openings between the front discs. The moving support and rear rows determine when they tip.
     const [x,z]=[[-4.17,-2.39],[-2.52,-2.18],[-.03,-2.28],[1.44,-2.42],[3.63,-2.09]][i-85]
@@ -52,21 +72,30 @@ export function tierLayout(i){
   const row=Math.floor(i/10)
   return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
 }
+export function opening(i,offset){
+  const p=tierLayout(i)
+  if(p.y<TIER.top){
+    p.z+=offset
+    if(i===63||i===64)p.z-=offset*.88
+  }
+  return p
+}
 function initialRotation(i){
   const half=i*1.2,s=Math.sin(half),c=Math.cos(half)
   return i%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c}
 }
 // Draw the same opening layout without creating a second physics world.
-export function initialBoard(){
-  const poses=new Float32Array(TIER.count*7)
-  for(let i=0;i<TIER.count;i++){
-    const p=tierLayout(i),q=initialRotation(i)
+export function initialBoard(count=TIER.dense){
+  const poses=new Float32Array(count*7)
+  for(let i=0;i<count;i++){
+    const p=opening(i,count===TIER.dense?DENSE_OFFSET:0),q=initialRotation(i)
     poses.set([p.x,p.y,p.z,q.x,q.y,q.z,q.w],i*7)
   }
-  return {poses,tier:true,edge:cycleEdge(0),count:TIER.count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
+  return {poses,tier:true,edge:count===TIER.dense?denseEdge(0,DENSE_OFFSET):cycleEdge(0),count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
 }
 export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
+export const FEED_TICKS=Math.ceil(.17/STEP)
 const slope=Math.tan(RAIL.angle)
 const acceleration=2*(RAIL.speed*RAIL.seconds-RAIL.travel)/RAIL.seconds**2
 const pitch={x:Math.sin(RAIL.angle/2),y:0,z:0,w:Math.cos(RAIL.angle/2)}
@@ -94,10 +123,10 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.count?TIER.toe:TOE,saved=null}={}) {
-  const tier=count===TIER.count
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0,bedFriction=DENSE_FRICTION}={}) {
+  const tier=isTier(count)
   const halfDepth=tier?2.5:2
-  const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
+  const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=offset?t=>denseEdge(t,offset):tier?cycleEdge:edge
   const start=saved?restoredTick(saved,R.version()):0
   if(saved&&(!tier||dt!==STEP))throw Error('盤面の保存条件が異なります')
   if(!tier&&![1,100,500,1000].includes(count))throw Error('unsupported preset')
@@ -105,15 +134,17 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
   world.timestep=dt
   world.numSolverIterations=5
   world.maxCcdSubsteps=2
-  let tick=start,inserted=0,fallen=0,cooldown=0,landingUntil=0,feed=null
+  let tick=start,inserted=0,fallen=0,cooldown=0,landingUntil=start+(saved?.landingRemaining??0),feed=null
   let lost=0,transferred=0,plate
   const events=[]
   const contact={impact:0,edge:0,slide:0}
   const coins=[]
-  function slab(x,y,z,w,h,d,moving=false) {
+  function slab(x,y,z,w,h,d,moving=false,bed=false) {
     const desc=moving?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed()
     const body=world.createRigidBody(desc.setTranslation(x,y,z))
-    world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce),body)
+    const material=R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce)
+    if(bed&&count===TIER.dense)material.setFriction(bedFriction).setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    world.createCollider(material,body)
     return body
   }
   if(saved){
@@ -125,11 +156,11 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
     if(tier){
       const {slotX,slotBack,slotFront}=TIER
       for(const [a,b,w] of [[BACK,slotBack,WIDTH],[slotBack,slotFront,2*slotX],[slotFront,FRONT,WIDTH]])
-        slab(0,-.35,(a+b)/2,w,.7,b-a)
+        slab(0,-.35,(a+b)/2,w,.7,b-a,false,true)
     }else slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
     if(rise){
       const {angle,y,z,thickness,length}=lip(rise,run,toe)
-      const ramp=slab(0,y,z,WIDTH,thickness,length)
+      const ramp=slab(0,y,z,WIDTH,thickness,length,false,true)
       ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
     }
     for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)
@@ -157,7 +188,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
     coins.push({body,id:launch?count+inserted:coins.length+1,
       stage:launch?'air':tier&&pos.y>top?'upper':'lower',vx:0,vy:0,vz:launch?RAIL.speed:0})
   }
-  if(!saved)for(let i=0;i<count;i++)add(tier?tierLayout(i):count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
+  if(!saved)for(let i=0;i<count;i++)add(tier?opening(i,offset):count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
   function drop(x) {
     if(!Number.isFinite(x)||Math.abs(x)>LIMIT||feed||coins.length>=CAP||tick<cooldown)return false
     feed={x,exit:tick+Math.round(RAIL.seconds/dt)}
@@ -239,6 +270,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
   function save(){
     if(!tier||feed||tick%CYCLE_TICKS!==0||dt!==STEP)throw Error('往復の終端で保存してください')
     return {format:2,engine:R.version(),tick,inserted,fallen,lost,transferred,plate:plate.handle,
+      landingRemaining:Math.max(0,landingUntil-tick),
       coins:coins.map(({body,...item})=>({...item,handle:body.handle})),bytes:world.takeSnapshot()}
   }
   function trace(){

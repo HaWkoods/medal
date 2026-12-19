@@ -1,6 +1,7 @@
+import {bindDrop} from './input.js'
 import {stats} from './metrics.js'
 import {enable,clink,playDeck} from './sound.js'
-import {STEP,TIER} from './physics.js'
+import {STEP,isTier} from './physics.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('view')
@@ -27,7 +28,7 @@ function controls(){
   $('lip').hidden=wheel||inspect
   $('lip').setAttribute('aria-pressed',String(closeView))
   $('lip').textContent=closeView?'全体を表示':'手前を拡大'
-  $('tiers').hidden=preset()!==TIER.count
+  $('tiers').hidden=!isTier(preset())
   $('deck-options').hidden=wheel
   $('wheel-state').hidden=!wheel
   $('settings').textContent=wheel?'ボール抽選':'盤面設定'
@@ -57,6 +58,7 @@ function clearWindow(){
   for(const name of ['fps','cost','ratio'])$(name).textContent='–'
 }
 function reset(){
+  stopHold()
   epoch++
   frame=null
   halt=false;ready=false
@@ -71,6 +73,7 @@ function pause(){
   controls()
 }
 function mode(kind){
+  stopHold()
   dirty=true
   const wasWheel=wheel
   wheel=kind==='wheel'
@@ -92,7 +95,7 @@ function input(x){
   if($('aim').disabled)return
   dirty=true;$('aim').value=String(x)
 }
-function drop(){
+function drop(repeating=false){
   if(wheel&&(frame?.pocket||frame?.timeout)){
     $('pocket').textContent='投下待ち'
     reset()
@@ -100,7 +103,7 @@ function drop(){
   }
   if(!ready||stopped()||bench||wheel&&frame?.inserted)return
   message('')
-  send('drop',{x:Number($('aim').value)})
+  send('drop',{x:Number($('aim').value),repeating})
 }
 function stopBench(note){
   bench=null
@@ -113,7 +116,7 @@ function complete(t){
   const ratio=(frame.time-bench.time)/elapsed
   const render=stats(bench.frames),physics=stats(bench.samples)
   const settings={drawCalls:scene.calls(),width:canvas.width,height:canvas.height,quality:$('quality').value}
-  result={version:'0.4.1',engine,measuredAt:new Date().toISOString(),initial:preset(),
+  result={version:'0.5.0',engine,measuredAt:new Date().toISOString(),initial:preset(),
     seconds:elapsed,simulatedSeconds:frame.time-bench.time,stepSeconds:STEP,realTimeRatio:ratio,
     framesPerSecond:bench.frames.length/elapsed,frameMs:render,physicsStepMs:physics,
     remaining:frame.count,inserted:frame.inserted,fallen:frame.fallen,...settings,
@@ -133,6 +136,7 @@ function animate(t){
     if(lastTick && !stopped()) intervals.push(delta)
     lastTick=t
     dirty=false;painted=frame;lastPaint=t
+    scene.moving?.(!stopped())
     scene.update(frame,Number($('aim').value))
     scene.render(spin?Math.min(delta/1000,.05):0)
     if(bench){
@@ -157,8 +161,10 @@ function receive({data}){
   if(data.type==='ready'){engine=data.version;reset();return}
   if(data.type==='error')return fail(data.message+'。初期化するにはページを再読み込みしてください。')
   if(data.epoch!==epoch)return
-  if(data.type==='blocked')return message('投入間隔が短いか、盤面上限の1,100枚に達しています。')
+  if(data.type==='blocked')return message('盤面上限の1,100枚に達しています。')
   if(data.type!=='frame')return
+  $('pending').hidden=!data.waiting
+  $('waiting').textContent=String(data.waiting??0)
   const fallen=frame?Math.max(0,data.fallen-frame.fallen):0
   const wheelChanged=wheel&&(!frame||data.inserted!==frame.inserted||data.pocket!==frame.pocket||data.timeout!==frame.timeout)
   frame=data
@@ -191,12 +197,12 @@ $('aim').oninput=()=>{dirty=true}
 $('board').onclick=()=>mode('board')
 $('inspect').onclick=()=>mode('inspect')
 $('wheel').onclick=()=>mode('wheel')
-$('pause').onclick=()=>{halt=!halt;pause()}
+$('pause').onclick=()=>{stopHold();halt=!halt;pause()}
 $('preset').onchange=$('reset').onclick=()=>{if(inspect)mode('board');reset()}
-$('drop').onclick=drop
+const stopHold=bindDrop($('drop'),drop,()=>!wheel&&!stopped()&&!bench)
 $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)
-$('quality').onchange=()=>{scene.quality($('quality').value==='low');clearWindow()}
+$('quality').onchange=()=>{localStorage.lunaQuality=$('quality').value;scene.quality($('quality').value!=='fine',$('quality').value==='fast');clearWindow()}
 function camera(focus){
   dirty=true
   closeView=focus
@@ -275,7 +281,8 @@ async function boot(){
     if(!canvas.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'}))
       return fail('WebGL 2 が使えるブラウザとグラフィック設定で開いてください。')
     scene=display(canvas,()=>{dirty=true})
-    scene.quality($('quality').value==='low')
+    if(['fine','low','fast'].includes(localStorage.lunaQuality))$('quality').value=localStorage.lunaQuality
+    scene.quality($('quality').value!=='fine',$('quality').value==='fast')
     worker=new Worker('./worker.js',{type:'module'})
     worker.onmessage=receive
     worker.onerror=()=>fail('物理エンジンを読み込めません。npm run setup:lab を実行して再読み込みしてください。')

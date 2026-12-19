@@ -4,7 +4,7 @@ import { stats } from '../../apps/lab/metrics.js'
 import { cpus } from 'node:os'
 await R.init()
 console.log('BENCH',cpus()[0].model,process.version,process.platform,R.version())
-for(const n of [1,100,500,1000]){
+for(const n of [1,90,100,144,500,1000]){
   const sim=makeWorld(R,n)
   try{
     for(let i=0;i<30;i++)sim.step()

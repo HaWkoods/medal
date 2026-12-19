@@ -3,34 +3,6 @@ import os, re, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
-def export_replay(page,frames):
-    # Render every recorded pose, independent of host rendering speed.
-    from base64 import b64decode
-    dest=Path('screenshots/replay')
-    dest.mkdir(exist_ok=True,parents=True)
-    page.evaluate("""async()=>{
-      const {display}=await import('/lab/render.js')
-      const canvas=document.createElement('canvas')
-      canvas.style.width='872px'
-      canvas.style.height='612px'
-      document.body.appendChild(canvas)
-      const view=display(canvas)
-      view.quality(true)
-      if(canvas.width<738||canvas.height<518)throw Error('Unexpected viewport')
-      window.pose=(f,angle)=>{
-        const poses=new Float32Array(Uint8Array.from(atob(f.poses),c=>c.charCodeAt(0)).buffer)
-        view.resetView()
-        if(angle){view.orbit(85,-60);view.zoom(1.28)}
-        view.update({...f,poses},0)
-        view.render(0)
-        return canvas.toDataURL('image/jpeg',0.94).split(',')[1]
-      }
-    }""")
-    for i,f in enumerate(frames):
-        for angle in [0,1]:
-            jpg=page.evaluate('([f,a])=>window.pose(f,a)',[f,angle])
-            (dest/f'view{angle}-{i:03}.jpg').write_bytes(b64decode(jpg))
-
 def run(browser):
     page=browser.new_page(viewport={'width':1440,'height':940}, locale='ja-JP')
     page.set_default_timeout(30000)
@@ -127,19 +99,38 @@ def run(browser):
     page.set_viewport_size({'width':1440,'height':940})
     page.locator('.luna-entry').click()
     expect(page.locator('#drop')).to_be_enabled(timeout=30000)
-    expect(page.locator('#count')).to_have_text('90')
+    expect(page.locator('#count')).to_have_text('144')
     expect(page.locator('#balance')).to_have_text('1,000')
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    def stream(response):
+        assert response.ok,response.text()[:200]
+        packets=[json.loads(line) for line in response.text().splitlines()]
+        assert packets[0]['ready']
+        assert 'receipt' in packets[-1],packets[-1].get('error')
+        return packets
+    picture('dense')
+    page.locator('#quality').select_option('fast')
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(739|740)$'))
     with page.expect_response('**/api/luna/play') as play:
         click('drop')
-    assert play.value.ok,play.value.text()[:200]
-    turn=play.value.json()
-    print('LUNA',turn['receipt'])
-    expect(page.locator('#drop')).to_be_enabled(timeout=20000)
+    click('right')
+    click('drop')
+    click('left')
+    click('drop')
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(539|540)$'))
+    packets=stream(play.value)
+    turn=packets[-1]
+    print('LUNA',turn['receipt'],len(packets))
+    assert turn['receipt']['stake']==3
+    assert any(p.get('frame',{}).get('inserted')==3 for p in packets)
+    assert any('packed' in p.get('frame',{}) for p in packets)
+    expect(page.locator('#replay')).to_be_hidden(timeout=20000)
+    expect(page.locator('#spent')).to_have_text('3')
     expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
-    expect(page.locator('#balance')).to_have_text(str(turn['state']['balance']))
+    expect(page.locator('#balance')).to_have_text(f"{turn['state']['balance']:,}")
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(739|740)$'))
     picture('luna')
-    page.wait_for_function('window.draws>0')
+    assert page.evaluate("window.draws>0")
     idle=page.evaluate("""async()=>{
       const n=window.draws
       await new Promise(r=>setTimeout(r,700))
@@ -147,22 +138,53 @@ def run(browser):
     }""")
     print('LUNA idle draws',idle)
     assert idle==0
-    if os.getenv('MEDAL_REPLAY')=='1':
-        export_replay(page,turn['frames'])
     page.reload()
     expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']),timeout=20000)
+    page.locator('#board-type').select_option('1')
+    expect(page.locator('#count')).to_have_text('90')
     click('right')
-    click('drop')
+    with page.expect_response('**/api/luna/play') as held:
+        page.locator('#drop').hover()
+        page.mouse.down()
+        try:
+            expect(page.locator('#spent')).to_have_text(re.compile(r'^(?:[3-9]|[1-9][0-9]+)$'),timeout=15000)
+        finally:
+            page.mouse.up()
     click('pause')
     expect(page.locator('#pause')).to_have_text('再開')
     click('skip')
+    expect(page.locator('#replay')).to_be_hidden(timeout=20000)
+    shot=stream(held.value)[-1]['receipt']
+    print('LUNA hold',shot)
+    assert shot['stake']>=3
     expect(page.locator('#drop')).to_be_enabled()
+    page.locator('#board-type').select_option('2')
+    expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']))
+    expect(page.locator('#balance')).to_have_text(f"{shot['balance']:,}")
+    # A burst longer than a stroke's rail travel must carry over once, with no repeats.
+    plays=[]
+    page.on('response',lambda r:plays.append(r) if r.url.endswith('/api/luna/play') else None)
+    page.evaluate("""()=>{
+      const aim=document.querySelector('#aim'),drop=document.querySelector('#drop')
+      for(let i=0;i<26;i++){
+        aim.value=String(Math.round(104*Math.sin(i*1.27)))
+        drop.click()
+      }
+    }""")
+    expect(page.locator('#replay')).to_be_visible()
+    expect(page.locator('#board-type')).to_be_enabled(timeout=35000)
+    receipts=[stream(r)[-1]['receipt'] for r in plays]
+    print('LUNA burst',receipts)
+    assert len(receipts)==2 and sum(r['stake'] for r in receipts)==26
+    assert receipts[-1]['balance']==shot['balance']-26+sum(r['prize'] for r in receipts)
+    expect(page.locator('#balance')).to_have_text(f"{receipts[-1]['balance']:,}")
+    expect(page.locator('#pending')).to_be_hidden()
     page.set_viewport_size({'width':390,'height':840})
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     page.locator('header a').click()
     page.goto('http://127.0.0.1:4397/#history')
     page.locator('select').select_option('luna')
-    expect(page.locator('.rows li')).to_have_count(2)
+    expect(page.locator('.rows li')).to_have_count(4)
     assert not errors,errors
     print('PASS: double deck, wallet, reload, pause, skip and play history')
     page.close()

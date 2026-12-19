@@ -76,6 +76,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.55.0
+      - name: Load the previous renderer for a same-machine comparison
+        uses: actions/checkout@v4
+        with:
+          ref: b065bed8217de4e34de331f29a337d5bdd464e2d
+          persist-credentials: false
+          path: .previous
+          sparse-checkout: apps/lab/render.js
+          sparse-checkout-cone-mode: false
       - run: python tests/e2e/load.py
         env:
           MEDAL_CHROME: 'chrome'

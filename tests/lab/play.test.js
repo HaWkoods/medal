@@ -75,3 +75,71 @@ test('横穴を除外し手前への落下だけを共通口座に払う',async 
   }
   assert.ok(front>0&&side>0)
 })
+
+test('往復中の追加投入は位置を保持し、1回だけまとめて精算する',async t=>{
+  const store=openStore(':memory:'),machine=createMachine()
+  t.after(()=>{machine.close();store.close()})
+  store.create('D')
+  const c={lane:0,version:store.lunaState('D',2).version,rules:2,id:randomUUID()}
+  const packets=[],extra={id:c.id,index:1,lane:70}
+  let tick=0
+  const result=await store.luna('D',c,(lane,saved,setup)=>machine.compute(lane,saved,setup,{
+    owner:'D',id:c.id,send:packet=>{
+      if(packet.ready){
+        assert.throws(()=>machine.feed('other',extra),/ended/)
+        assert.throws(()=>machine.feed('D',{...extra,index:2}),/invalid/)
+        assert.throws(()=>machine.feed('D',{...extra,lane:120}),/invalid/)
+        machine.feed('D',extra)
+        machine.feed('D',extra)
+        assert.throws(()=>machine.feed('D',{...extra,lane:3}),/conflict/)
+      }else{
+        const f=packet.frame
+        packets.push(f)
+        if(!tick&&f.time>.32){
+          tick=f.time
+          machine.feed('D',{id:c.id,index:2,lane:-85})
+          machine.feed('D',{id:c.id,index:3,lane:13})
+        }
+      }
+    }
+  }))
+  assert.ok(tick>0)
+  assert.ok(packets.some(f=>f.inserted===4))
+  assert.ok(packets[0].packed)
+  assert.ok(result.state.frame.poses)
+  assert.equal(result.state.frame.inserted,4)
+  assert.equal(result.receipt.stake,4)
+  assert.equal(result.state.balance,996+result.receipt.prize)
+  assert.equal(store.lunaState('D',1).frame,null)
+  assert.deepEqual(store.lunaState('D',2),result.state)
+  assert.throws(()=>machine.feed('D',extra),/ended/)
+  const again=await store.luna('D',c,machine.compute)
+  assert.deepEqual(again.receipt,result.receipt)
+  assert.equal(store.snapshot('D').history.filter(h=>h.game==='luna').length,2)
+  assert.equal(store.snapshot('D').history.find(h=>h.kind==='stake').delta,-4)
+})
+
+test('残高を超える連投を拒否し、確認時に確定済みの投入を繰り返さない',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'luna-')),file=join(dir,'db')
+  const store=openStore(file),machine=createMachine()
+  t.after(()=>{machine.close();store.close();rmSync(dir,{recursive:true,force:true})})
+  store.create('E')
+  const db=new DatabaseSync(file)
+  db.exec("UPDATE wallet SET balance=2 WHERE owner='E'")
+  db.close()
+  const command={lane:0,version:store.lunaState('E',2).version,rules:2,id:randomUUID()}
+  const run=store.luna('E',command,(lane,saved,setup)=>machine.compute(lane,saved,setup,{
+    owner:'E',id:command.id,send:packet=>{
+      if(!packet.ready)return
+      machine.feed('E',{id:command.id,index:1,lane:-13})
+      assert.throws(()=>machine.feed('E',{id:command.id,index:2,lane:12}),/insufficient/)
+      machine.feed('E',{id:command.id,skip:true})
+    }
+  }))
+  await assert.rejects(store.luna('E',command,machine.compute),/working/)
+  const committed=await run
+  assert.equal(committed.receipt.stake,2)
+  assert.equal(committed.state.balance,committed.receipt.prize)
+  const retry=await store.luna('E',command,machine.compute)
+  assert.deepEqual(retry.state,committed.state)
+})
