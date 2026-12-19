@@ -21,17 +21,19 @@ for(const dt of [STEP,STEP/2]){
           speed=Math.max(speed,vy)
         }
       }
-      const riseMm=(apex-HEIGHT/2)*25
+      const heightErrorMm=(apex-HEIGHT/2)*25
       const base=coin.translation()
+      const riseMm=(apex-base.y)*25
       coin.setLinvel({x:10,y:0,z:0},true)
       for(let i=0;i<Math.round(.4/dt);i++)sim.step()
       const slideMm=(coin.translation().x-base.x)*25
       const after=coin.linvel()
       const drift=Math.hypot(after.x,after.z)*25
-      console.log('WEIGHT',JSON.stringify({dt,hit,riseMm,speed,slideMm,drift,mass:coin.mass()}))
+      console.log('WEIGHT',JSON.stringify({dt,hit,heightErrorMm,riseMm,speed,slideMm,drift,mass:coin.mass()}))
       assert.ok(Math.abs(coin.mass()-.008)<1e-6)
       assert.ok(hit>=.09&&hit<=.12)
-      assert.ok(riseMm<=1)
+      assert.ok(Math.abs(heightErrorMm)<1 && riseMm>=0 && riseMm<=1)
+      assert.ok(speed*25<65)
       assert.ok(slideMm>=5 && slideMm<=8)
       assert.ok(drift<=1)
     } finally {sim.dispose()}

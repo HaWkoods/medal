@@ -1,5 +1,5 @@
 import {stats} from './metrics.js'
-import {enable,clink} from './sound.js'
+import {enable,clink,playDeck} from './sound.js'
 import {STEP} from './physics.js'
 
 const $=id=>document.getElementById(id)
@@ -147,7 +147,7 @@ function receive({data}){
   if(data.epoch!==epoch)return
   if(data.type==='blocked')return message('投入間隔が短いか、盤面上限の1,100枚に達しています。')
   if(data.type!=='frame')return
-  const fallen=data.fallen>(frame?.fallen??0)
+  const fallen=frame?Math.max(0,data.fallen-frame.fallen):0
   const wheelChanged=wheel&&(!frame||data.inserted!==frame.inserted||data.pocket!==frame.pocket||data.timeout!==frame.timeout)
   frame=data
   if(wheelChanged){
@@ -162,7 +162,10 @@ function receive({data}){
     clearWindow()
   }
   if(!stopped()){
-    if(sound && !bench && (fallen||data.peak>3))clink(fallen?32:data.peak,fallen)
+    if(sound && !bench){
+      if(!wheel)playDeck(data,fallen)
+      else if(fallen||data.peak>3)clink(fallen?32:data.peak,!!fallen)
+    }
     samples.push(...data.samples)
     if(bench?.start)bench.samples.push(...data.samples)
   }
@@ -186,7 +189,7 @@ $('sound').onclick=()=>{
     enable(!sound);sound=!sound
     $('sound').textContent=sound?'音 ON':'音 OFF'
     $('sound').setAttribute('aria-pressed',String(sound))
-    if(sound)clink(20)
+    if(sound)wheel?clink(20):playDeck({peak:26,knock:0,slide:0},0)
   }catch{message('この端末では効果音を再生できません。')}
 }
 if(!document.fullscreenEnabled)$('full').hidden=true

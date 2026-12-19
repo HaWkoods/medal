@@ -2,7 +2,7 @@ import {makeWheel} from './wheel.js'
 import R from './rapier.mjs'
 import {makeWorld,STEP} from './physics.js'
 
-let sim,deck,rotor,epoch,paused=true,previous=0,carry=0,timer,peak=0,samples=[],lastPost=0
+let sim,deck,rotor,epoch,paused=true,previous=0,carry=0,timer,peak=0,knock=0,slide=0,samples=[],lastPost=0
 function fail(error){
   paused=true
   clearTimeout(timer)
@@ -10,8 +10,8 @@ function fail(error){
 }
 function report(){
   const state=sim.snapshot()
-  postMessage({type:'frame',epoch,...state,peak,samples},[state.poses.buffer])
-  peak=0
+  postMessage({type:'frame',epoch,...state,peak,knock,slide,samples},[state.poses.buffer])
+  peak=knock=slide=0
   samples=[]
   lastPost=performance.now()
 }
@@ -25,6 +25,10 @@ function pump(){
     while(carry>=STEP){
       const start=performance.now()
       peak=Math.max(peak,sim.step())
+      if(sim.contact){
+        knock=Math.max(knock,sim.contact.edge)
+        slide=Math.max(slide,sim.contact.slide)
+      }
       samples.push(performance.now()-start)
       carry-=STEP
     }
@@ -55,7 +59,7 @@ function handle({data:m}){
         sim=deck
       }
       epoch=m.epoch
-      carry=0;peak=0;samples=[]
+      carry=0;peak=knock=slide=0;samples=[]
       report()
       pause(m.paused)
     }else if(m.epoch===epoch){
