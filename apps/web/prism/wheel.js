@@ -135,7 +135,7 @@ function glyphs(c,list,phase,r) {
     c.strokeStyle=palette[id][2]
     c.lineWidth=3.4
     const label=['♥','◆','♣','●','✿','OUT','★','✦'][id]
-    c.font='1000 '+(id===OUT?17:30)+'px Arial,sans-serif'
+    c.font='1000 '+(id===OUT?18:31)+'px Arial,sans-serif'
     c.strokeText(label,x,y+1)
     c.fillText(label,x,y)
   }
@@ -177,13 +177,19 @@ export function position(frames,t,shot,inner,clock) {
 
 export function createWheel(canvas) {
   const c=canvas.getContext('2d')
-  const ratio=Math.min(1.65,Math.max(1,devicePixelRatio))
+  const ratio=Math.min(1.6,Math.max(1.18,devicePixelRatio))
   const base=layer(463,ratio,housing)
   const outside=layer(343,ratio,c=>enamel(c,343,RING,324,302,247))
   const mid=layer(220,ratio,insideLane)
   const inside=layer(154,ratio,c=>enamel(c,153,INSIDE,135,113,78))
-  const cap=layer(62,ratio,c=>compass(c,61))
-  const drum=layer(470,ratio,c=>{
+  const cap=layer(58,ratio,c=>compass(c,56))
+  const drum=layer(518,ratio,c=>{
+    // A single cached housing includes the full depth of the lower lip.
+    c.save()
+    c.translate(0,58)
+    c.scale(1,.98)
+    disk(c,0,0,494,stops(c.createRadialGradient(0,0,382,0,0,494),['#00142fd9','#0316319c','#01153400']))
+    c.restore()
     for(let h=53;h>0;h-=2){
       disk(c,0,h,460,h>43||h<9?'#b96c14':h>36||h<13?'#ffda83':'#123c69')
     }
@@ -202,12 +208,12 @@ export function createWheel(canvas) {
       canvas.width=width
       canvas.height=height
     }
-    const tilt=.768
-    const s=Math.min(width/949,height/804)
+    const tilt=.70
+    const s=Math.min(width/949,height/728)
     const outer=clock*OUTER.omega, inner=clock*INNER.omega
     c.setTransform(1,0,0,1,0,0)
     c.clearRect(0,0,width,height)
-    c.translate(width/2,height/2-23*s)
+    c.translate(width/2,height/2-19*s)
     c.scale(s,s)
     c.save()
     c.scale(1,tilt)
@@ -216,10 +222,16 @@ export function createWheel(canvas) {
     outside(c,outer)
     mid(c)
     inside(c,inner)
+    // Small chasing lights around the rim are driven by the display clock only.
+    for(let j=0;j<8;j++){
+      const a=(Math.floor(clock*12)+j*12)*TAU/96
+      const x=434*Math.cos(a),y=434*Math.sin(a)
+      disk(c,x,y,16,stops(c.createRadialGradient(x,y,1,x,y,16),['#fffffa','#fff7a08e','#fffab300']))
+    }
     c.textAlign='center'
     c.textBaseline='middle'
     glyphs(c,RING,outer,247)
-    glyphs(c,INSIDE,inner,73)
+    glyphs(c,INSIDE,inner,76)
     cap(c)
     if(winner) {
       const a=winner.hole*TAU/(winner.inner?6:24)+(winner.inner?inner:outer)
@@ -230,7 +242,7 @@ export function createWheel(canvas) {
       c.shadowBlur=0
     }
     const glare=stops(c.createLinearGradient(-355,-235,320,235),[
-      '#ffffff00','#fffdf641','#ffffff04','#03204d12','#77cfff11','#ffffff10','#ffffff00'
+      '#ffffff00','#fffdf629','#ffffff04','#03204d12','#77cfff11','#ffffff10','#ffffff00'
     ])
     disk(c,0,0,456,glare)
     c.restore()

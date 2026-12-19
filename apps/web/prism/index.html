@@ -17,7 +17,7 @@
         <path fill="white" d="M32 2L32 23L9 23L26 18ZM32 23H55L38 28L32 43Z"/>
         <path fill="#fff68d" d="M54 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
       </svg>PRISM <span>TIDE</span></h1>
-      <a class="credit" href="/#bank" aria-label="メダルバンクで残高と無料補充を確認"><i class="coin">★</i><b id="balance">…</b><span>枚</span><small hidden id="refill">補充</small></a>
+      <a class="credit" href="/#bank" aria-label="メダルバンクで残高と無料補充を確認"><i class="coin">★</i><b id="balance">…</b><span id="unit">枚</span><small hidden id="refill">補充</small></a>
       <button id="audio" aria-label="効果音" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
       </button>
@@ -34,7 +34,12 @@
         </div>
         <div class="stage">
           <canvas id="wheel" aria-label="外周24穴、内周6穴の二重回転盤"></canvas>
-          <div class="shield" id="shield" hidden>★ ガード</div>
+          <div id="summary" hidden>
+            <strong id="summaryTitle"></strong>
+            <div>払出 <b id="payout"></b> 枚</div>
+            <small id="difference"></small>
+          </div>
+          <div class="shield"  id="shield" hidden>★ ガード</div>
           <div class="callout" id="flash" hidden></div>
         </div>
         <div class="trail">
@@ -49,7 +54,7 @@
           <div class="awards"><span>1ライン <b id="linePay">2</b>枚</span><span>全点灯 <b id="allPay">+10</b>枚</span></div>
         </div>
         <div class="choice">
-          <div><h2>チョイスカラー</h2><span id="hint">2回目から毎回 <b id="colorPay">+3</b>枚</span></div>
+          <div><h2>チョイスカラー</h2><span id="hint">2回目から <b id="colorPay">+3</b>枚</span></div>
           <div id="pick" role="group" aria-label="ボーナスの色を選択"></div>
         </div>
       </section>
@@ -85,7 +90,7 @@
     </dl>
     <p>各配当を合算し、投入枚数に比例して払い出します。WIN は払出合計です。外周は各色3穴、OUT 6穴、★3穴。内周は各色1穴と✦1穴です。</p>
     <h3>抽選と記録</h3>
-    <p>初速と射出方向をランダムに決め、球の運動と仕切りの衝突を計算します。残高・過去の結果・表示速度による調整はありません。10枚で10万回の試験では払出率95.37%でした。これはシミュレーションの実測値です。</p>
+    <p>初速と射出方向をランダムに決め、球の運動と仕切りの衝突を計算します。残高・過去の結果・表示速度による調整はありません。各穴に均等に入るモデルの払出率は94.53%です。10枚で10万回のシミュレーションでは95.37%でした。</p>
     <p>開始時に抽選と精算を行います。途中で離れても結果は広場のプレイ記録で確認できます。無料の仮想メダル専用です。換金・景品交換はできません。</p>
   </dialog>
   <noscript>JavaScriptを有効にしてください。</noscript>

@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-:root{color-scheme:dark;--unit:min(1vw,1.62svh,16px);--cream:#fff4cf;--gold:#ffdc65;--edge:#e9b345;--sky:#7debf4;--depth:#061930;--ink:#102851;--bevel:inset 0 1px 0 #fff5,0 .21em 0 #04132d,0 .28em .4em #00123355}
+:root{color-scheme:dark;--unit:min(1vw,1.56svh,16px);--cream:#fff4cf;--gold:#ffdc65;--edge:#e9b345;--sky:#7debf4;--depth:#061930;--ink:#102851;--bevel:inset 0 1px 0 #fff5,0 .21em 0 #04132d,0 .28em .4em #00123355}
 body,h1,h2,h3,p{margin:0}
 body{min-height:100svh;background:#061c3f url(bay.svg) center/cover fixed;color:white;font:800 calc(var(--unit)*1.3)/1.32 "Yu Gothic UI","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;-webkit-tap-highlight-color:transparent}
 body{display:flex;flex-direction:column}
@@ -78,6 +78,12 @@ h2{font-size:1.19em;letter-spacing:.02em;color:#fff6cd;text-shadow:0 .1em #0a193
 .tile.free span{font:bold .76em Arial;letter-spacing:.08em;text-shadow:0 1px 0 white}
 .tile.free .symbol{height:48%;color:#ff9e06}
 .tile.complete{box-shadow:inset 0 0 0 .19em white,0 0 .65em #ffeb50}
+.links{position:absolute;inset:.38em;width:calc(100% - .76em);height:calc(100% - .76em);fill:none;stroke:#ffbe14;stroke-width:.069;stroke-linecap:round;filter:drop-shadow(0 1px 1px #93470055);opacity:.72;pointer-events:none}
+#summary{position:absolute;top:49%;left:50%;z-index:1;transform:translate(-50%,-50%);background:linear-gradient(#143c6bf7,#071e41fa);border:2px solid #ffe395;border-radius:1.15em;box-shadow:inset 0 0 0 3px #122747,0 .37em 1.3em #0315399c;padding:.6em 1.35em .74em;text-align:center;white-space:nowrap;animation:appear .22s ease-out}
+#summary strong{font-size:.95em;color:#b9efff}
+#summary div{margin:.22em 0;color:var(--gold)}
+#payout{font:900 2.1em/1 Arial}
+#difference{font-size:.94em}
 .tile.new{animation:ping .38s ease-out}
 @keyframes ping{50%{transform:scale(1.075);filter:brightness(1.25)}}
 .awards{font-size:.93em;color:#c3eaff;line-height:2.1;flex:none}
@@ -90,6 +96,7 @@ h2{font-size:1.19em;letter-spacing:.02em;color:#fff6cd;text-shadow:0 .1em #0a193
 #pick button{position:relative;border-radius:.72em;width:20%;height:2.88em;display:flex;align-items:center;justify-content:center;gap:.26em}
 #pick button[aria-pressed=true]{outline:.17em solid #fff476;box-shadow:inset 0 0 0 1px white,0 0 .67em #ffd745}
 #pick button[aria-pressed=true]:before{content:'▼';position:absolute;font-size:.72em;top:-.64em;color:#fff476;left:50%;transform:translateX(-50%);text-shadow:0 1px #886b01}
+#pick button .symbol{width:1.54em;height:1.54em}
 #pick button b{font:900 1.25em Arial}
 .controls{height:calc(var(--unit)*7.2);gap:1em;margin-top:calc(var(--unit)*1.38);padding:0 1.18em;background:linear-gradient(#235181,#0d2a55 25%,#0b2247 80%,#0e3563);border-color:#77bddb;box-shadow:inset 0 0 0 .15em #071c3e,inset 0 0 0 .23em #5095b7,0 .27em #07132d}
 .readout{color:#fff3ac;display:flex;align-items:center;gap:.36em}
@@ -120,8 +127,8 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
 @media(max-aspect-ratio:11/10),(max-width:700px) and (orientation:portrait){
   :root{--unit:min(1vw,.76svh,6px)}
   body{font-size:clamp(13px,3.45vw,18px)}
-  .bar,main{width:min(96vw,580px)}
-  .bar{height:3.9em;gap:.48em}
+  .bar,main{width:min(96vw,52svh,580px)}
+  .bar{height:3.53em;gap:.42em}
   .bar button,.back{padding:0 .54em;gap:.15em;height:2.55em}
   h1{font-size:1.25em;margin-left:0}
   .logo{width:1.32em}
@@ -131,15 +138,15 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
   .coin{font-size:.77em}
   #audio{width:2.4em}
   #help{font-size:.92em}
-  main{padding-block:.74em}
-  .playfield{display:flex;flex-direction:column;gap:1em;height:auto}
+  main{padding-block:.47em}
+  .playfield{display:flex;flex-direction:column;gap:.71em;height:auto}
   .rack,.trail{width:100%;height:2.63em}
   .rack{padding-left:.54em}
   .trail{padding-inline:.7em;gap:.47em;font-size:.93em;height:2.9em}
   #number{min-width:3.5em;font-size:1.35em}
   #danger{font-size:.88em}
-  .stage{width:100%;height:min(73vw,435px);flex:none}
-  .side{flex-direction:row;align-items:stretch;padding-right:0;gap:.52em;height:min(79vw,477px)}
+  .stage{width:100%;height:min(70vw,29svh,420px);flex:none}
+  .side{flex-direction:row;align-items:stretch;padding-right:0;gap:.52em;height:min(73vw,33svh,446px)}
   .card,.choice{padding:.32em .49em;border-radius:1em}
   .card{width:69%}
   .board{width:100%;height:auto;aspect-ratio:1;gap:.22em;padding:.26em}
@@ -147,24 +154,25 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
   .band i{display:none}
   .awards{font-size:.88em}
   .choice{margin-top:0;width:30%;display:flex;flex-direction:column}
-  .choice>div:first-child{flex-direction:column;font-size:.87em;text-align:center;line-height:1.5}
+  .choice>div:first-child{flex-direction:column;font-size:.84em;text-align:center;line-height:1.43;white-space:nowrap}
   #hint{font-size:1em}
   #hint b{margin:0}
-  #pick{flex:1;flex-direction:column;margin:.48em .3em;gap:.46em}
+  #pick{flex:1;min-height:0;flex-direction:column;margin:.5em .25em .15em;gap:.46em}
   #pick button{padding:0;width:100%;flex:1;min-height:0;max-height:3.7em;gap:.6em}
   .tile .count{font-size:.91em}
-  .controls{height:auto;flex-wrap:wrap;gap:.75em .54em;margin-top:.94em;padding:.8em}
-  #bets{gap:.32em}
+  .controls{height:auto;flex-wrap:wrap;gap:.65em .54em;margin-top:.7em;padding:.7em}
+  #bets,#running{gap:.32em;flex:1 0 calc(100% - 9.2em)}
   #bets button{font-size:1.1em;min-width:0;flex:1}
   .readout div{min-width:4em}
   .readout b{font-size:1.4em}
-  #start,#during{flex:1;font-size:1.27em}
+  #start,#during{flex:1;font-size:1.27em;white-space:nowrap}
+  #note{font-size:.89em;margin-top:.52em}
   #practice{min-width:5.6em}
   #running button{min-width:0;flex:1;padding:0;font-size:.93em}
 }
 @media(max-width:370px) and (orientation:portrait){.logo{display:none}.bar{gap:.3em}.bar button,.back{padding:0 .42em}.choice{padding:.25em}.choice h2{font-size:.97em}.controls{padding:.7em}}
 @media(max-height:530px) and (min-aspect-ratio:11/10){
-  :root{--unit:min(1vw,1.76svh)}
+  :root{--unit:min(1vw,1.65svh)}
   body{font-size:calc(var(--unit)*1.6)}
   .playfield{height:calc(var(--unit)*41)}
   .bar{height:3.45em}

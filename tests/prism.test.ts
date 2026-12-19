@@ -1,6 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {server} from '../apps/api/server.ts'
 import {openStore} from '../packages/ledger/store.ts'
 import {play, initial, advance, score, GATE, CHOICE, OUT, RING, INSIDE, RULES} from '../apps/web/prism/game.js'
 import {trace} from '../apps/web/prism/wheel.js'
@@ -76,4 +80,43 @@ test('PRISM TIDE • 原子的に精算。重複、版違い、改変、競合�
   assert.equal(db.snapshot('guest').active,null)
   db.command('guest',{kind:'start',game:'rocket',rules:1,id:randomUUID(),version:3})
   assert.throws(()=>db.command('guest',{...cmd,version:4,id:randomUUID()}),/busy/)
+})
+
+test('PRISM TIDE • 盤面全列挙と状態遷移の確率の総和と完走率',async()=>{
+  const {reference}=await import('../scripts/prism-model.js')
+  const ref=reference()
+  assert.ok(Math.abs(ref.total-1)<1e-12)
+  assert.ok(Math.abs(ref.rate-.94529412838)<1e-9)
+  assert.ok(Math.abs(ref.perfect-.00633992111)<1e-9)
+})
+
+test('PRISM TIDE • 同時送信とサーバー再起動後の結果照会で二重投入がない',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'prism-'))
+  const file=join(dir,'park.db')
+  const start=async()=>{
+    const app=server(file)
+    await new Promise<void>(resolve=>app.listen(0,'127.0.0.1',resolve))
+    const address=app.address()
+    if(!address||typeof address==='string')throw Error('listen')
+    const origin='http://127.0.0.1:'+address.port
+    const post=(path:string,body:object={},cookie='')=>fetch(origin+'/api/'+path,{
+      method:'POST',headers:{'content-type':'application/json',origin,cookie},body:JSON.stringify(body)
+    })
+    return {post,stop:()=>new Promise<void>(resolve=>app.close(()=>resolve()))}
+  }
+  let api=await start()
+  t.after(async()=>{await api.stop();rmSync(dir,{recursive:true,force:true})})
+  const session=await api.post('session')
+  const cookie=session.headers.get('set-cookie')!.split(';')[0]
+  const cmd={kind:'prism',id:randomUUID(),version:1,rules:RULES,pick:4,stake:100}
+  const records=await Promise.all([1,2].map(async()=> (await api.post('command',cmd,cookie)).json()))
+  assert.deepEqual(records[0],records[1])
+  const record=records[0]
+  assert.equal(record.state.history.length,3)
+  assert.equal(record.state.balance,900+record.receipt.prism.prize)
+  await api.stop()
+  api=await start()
+  const lookup={id:cmd.id}
+  assert.equal((await api.post('prism/receipt',lookup)).status,401)
+  assert.deepEqual(await (await api.post('prism/receipt',lookup,cookie)).json(),record)
 })

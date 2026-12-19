@@ -32,6 +32,15 @@ def check(browser, url):
           over.map(e=>e.id||e.tagName),document.getElementById('board').clientHeight]}""")
         print('PRISM viewport',w,info,flush=True)
         assert info[0] <= w and info[3]>90, info
+        # In portrait all five choices must stay above the BET / start deck.
+        assert page.evaluate("""()=>{
+          const bounds=sel=>document.querySelector(sel).getBoundingClientRect()
+          const last=bounds('#pick button:last-child')
+          const play=bounds('#start')
+          const deck=bounds('.controls')
+          return last.bottom<=deck.top && play.top>=deck.top && play.right<=deck.right &&
+            play.left>=bounds('#practice').right && bounds('#bets button:last-child').right<=deck.right
+        }"""), (w,h)
     page.click('#help')
     expect(page.locator('dialog')).to_be_visible()
     page.keyboard.press('Escape')
@@ -68,6 +77,8 @@ def check(browser, url):
     shot('live')
     page.click('#skip')
     visible('差引')
+    expect(page.locator('#summary')).to_be_visible()
+    expect(page.locator('#payout')).to_have_text(f"{receipt['prism']['prize']:,}")
     shot('result')
     assert len(commands)==1 and not errors, errors
     expect(page.locator('#win')).to_have_text(f"{receipt['prism']['prize']:,}")

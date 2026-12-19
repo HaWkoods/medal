@@ -21,7 +21,7 @@ const paths=[
 ]
 const symbol=c=>c===OUT?'<small>OUT</small>':'<svg class="symbol" viewBox="0 0 40 40" aria-hidden="true"><path fill-rule="evenodd" d="'+paths[c]+'"/></svg>'
 let wallet=null,bet=10,pick=0,phase='loading',training=false,speed=1,run=null,result=null
-let lastTime=0,idleTime=0,raf=0
+let lastTime=0,idleTime=0,raf=0,resultPocket=null
 let deck=sample,game=initial()
 const messages={busy:'広場で進行中のゲームを終えてください。',insufficient:'残高が足りません。投入枚数を変更するか、メダルバンクで無料補充できます。',stale:'別の画面で残高が変わりました。最新の残高をご確認ください。',missing:'この口座に抽選記録がありません。広場の履歴をご確認ください。',session:'セッションが切れました。広場から入り直してください。',invalid:'要求が無効です。画面を更新してください。',limit:'残高の上限です。',conflict:'操作の記録が一致しません。'}
 function makeButton(parent,content,title,click) {
@@ -60,6 +60,7 @@ function controls() {
   $('allPay').textContent='+'+bet
   $('colorPay').textContent='+'+bet*3/10
   $('balance').textContent=running&&!training?'精算済':wallet?fmt(wallet.balance):'…'
+  $('unit').hidden=running&&!training
   $('refill').hidden=!idle||!wallet||wallet.balance>=100
   $('audio').setAttribute('aria-pressed',String(soundOn()))
   stakes.forEach((el,i)=>{
@@ -84,6 +85,13 @@ function panel(before=null) {
     return '<div class="tile'+(on?' lit':'')+(free?' free':'')+(fresh?' new':'')+(completed.has(i)?' complete':'')+'" data-c="'+c+'" title="'+desc+'">'+symbol(c)+
       (free?'<span>FREE</span>':on?'<span class="count">✓</span>':tile>=10?'<span class="count">②</span>':'')+'</div>'
   }).join('')
+  if(tally.lines.length){
+    const linePath=tally.lines.map(line=>{
+      const coord=i=>((i%4)*2+1)+' '+(Math.floor(i/4)*2+1)
+      return 'M'+coord(line[0])+'L'+coord(line[3])
+    }).join(' ')
+    $('board').insertAdjacentHTML('beforeend','<svg class="links" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"><path d="'+linePath+'"/></svg>')
+  }
   $('board').setAttribute('aria-label','4行4列、左上から '+descriptions.join('、'))
   $('lines').textContent=tally.lines.length
   $('win').textContent=fmt(tally.prize)
@@ -96,6 +104,7 @@ function panel(before=null) {
 }
 function reset() {
   result=null
+  $('summary').hidden=true
   run=null
   game=initial()
   deck=sample
@@ -181,23 +190,29 @@ function finish(mismatch=false) {
   const tally=panel()
   $('number').innerHTML=game.balls+'<small> 球目</small>'
   $('flash').hidden=true
-  $('danger').classList.remove('hot')
+  $('danger').classList.toggle('hot',!game.perfect)
   $('danger').textContent=game.perfect?'完走':'OUT'
   $('status').textContent=(training?'練習結果':'抽選終了')+'　'+tally.lines.length+'ライン'
   $('win').textContent=fmt(result.prize)
   const diff=result.prize-bet
+  $('summaryTitle').textContent=game.perfect?'40球 完走':training?'練習結果':game.balls+'球で終了'
+  $('payout').textContent=fmt(result.prize)
+  $('difference').textContent='投入 '+bet+'枚　差引 '+(diff>0?'+':'')+fmt(diff)+'枚'
+  $('summary').hidden=false
   $('note').innerHTML=(mismatch?'保存結果を表示　':'')+(training?'練習（残高変更なし） ':'')+
     '投入 '+bet+'枚　払出 '+fmt(result.prize)+'枚　<strong>差引 '+(diff>0?'+':'')+fmt(diff)+'枚</strong>　ライン '+tally.grid+'枚 ＋ 選択色 '+tally.bonus+'枚'+(game.perfect?' ＋ 完走 '+bet*5+'枚':'')
   if(!training)sessionStorage.removeItem(pending)
   phase='idle'
   run=null
-  idleTime=result.shots.reduce((t,s)=>t+s.duration+HOLD,0)-HOLD+.5
+  idleTime=result.shots.reduce((t,s)=>t+s.duration+HOLD,0)
+  resultPocket=last
   draw(idleTime,null,last)
   controls()
   if(!training)refresh()
 }
 function begin(data,practice) {
   result=data;training=practice
+  $('summary').hidden=true
   pick=data.pick;bet=data.stake
   phase='running'
   deck=data.deck
@@ -337,7 +352,7 @@ channel?.addEventListener('message',refresh)
 window.addEventListener('pageshow',refresh)
 window.addEventListener('focus',refresh)
 window.addEventListener('resize',()=>{
-  if(!run&&result)draw(idleTime,null,null)
+  if(!run&&result)draw(idleTime,null,resultPocket)
   else requestDraw()
 })
 connect()
