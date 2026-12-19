@@ -1,0 +1,124 @@
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { fixtures, type Command } from '../contracts/games.ts'
+
+export class Rejected extends Error {}
+const now = () => new Date().toISOString()
+const validID = (x: unknown) => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)
+
+function parse(input: unknown): Command {
+  if (!input || typeof input !== 'object') throw new Rejected('invalid')
+  const c = input as Command
+  const size = Object.keys(c).length
+  if (!validID(c.id) || !Number.isSafeInteger(c.version) || c.version < 1) throw new Rejected('invalid')
+  const { id, version, kind } = c
+  if (kind === 'start' && size === 5 && fixtures.some(g => g.id === c.game && g.version === c.rules))
+    return { id, version, kind, game: c.game, rules: c.rules }
+  if (kind === 'finish' && size === 4 && validID(c.round)) return { id, version, kind, round: c.round }
+  if (kind === 'refill' && size === 3) return { id, version, kind }
+  throw new Rejected('invalid')
+}
+
+type Wallet = { balance: number, version: number }
+type Round = { id: string, game: string, rules: number, stake: number, prize: number, status: string }
+
+export function openStore(file: string) {
+  const db = new DatabaseSync(file)
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;')
+  db.exec(readFileSync(new URL('../../db/migrations/001.sql', import.meta.url), 'utf8'))
+
+  function transaction<T>(run: () => T) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = run()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  function wallet(owner: string) {
+    return db.prepare('SELECT balance,version FROM wallet WHERE owner=?').get(owner) as Wallet | undefined
+  }
+  function active(owner: string) {
+    return db.prepare("SELECT id,game,rules,stake,prize,status FROM round WHERE owner=? AND status='active'").get(owner) as Round | undefined
+  }
+  function post(owner: string, kind: string, delta: number, cause: string, round: string | null = null) {
+    const { balance } = wallet(owner)!
+    if (balance + delta < 0) throw new Rejected('insufficient')
+    if (!Number.isSafeInteger(balance + delta)) throw new Rejected('limit')
+    db.prepare('UPDATE wallet SET balance=balance+?,version=version+1 WHERE owner=?').run(delta, owner)
+    db.prepare('INSERT INTO ledger SELECT owner,version,?,?,?,balance,?,? FROM wallet WHERE owner=?')
+      .run(cause, kind, delta, round, now(), owner)
+  }
+  function closeRound(owner: string, r: Round, cause: string, refund: boolean) {
+    const changed = db.prepare("UPDATE round SET status=?,ended=? WHERE owner=? AND id=? AND status='active'")
+      .run(refund ? 'refunded' : 'settled', now(), owner, r.id)
+    if (!changed.changes) throw new Rejected('closed')
+    post(owner, refund ? 'refund' : 'payout', refund ? r.stake : r.prize, cause, r.id)
+  }
+  function create(owner: string) {
+    transaction(() => {
+      const created = db.prepare('INSERT OR IGNORE INTO wallet(owner) VALUES(?)').run(owner)
+      if (created.changes) post(owner, 'grant', 1000, 'signup')
+    })
+  }
+  function command(owner: string, input: unknown) {
+    const c = parse(input)
+    return transaction(() => {
+      const w = wallet(owner)
+      if (!w) throw new Rejected('session')
+      const old = db.prepare('SELECT payload,receipt FROM request WHERE owner=? AND id=?').get(owner,c.id)
+      const payload = JSON.stringify(c)
+      if (old) {
+        if (old.payload !== payload) throw new Rejected('conflict')
+        return JSON.parse(String(old.receipt))
+      }
+      const current = active(owner)
+      let round: string | null = null
+      if (c.kind === 'finish') {
+        const r = db.prepare('SELECT * FROM round WHERE owner=? AND id=?').get(owner,c.round) as Round | undefined
+        if (!r) throw new Rejected('missing')
+        round = r.id
+        if (r.status === 'active') {
+          if (c.version !== w.version) throw new Rejected('stale')
+          closeRound(owner, r, c.id, false)
+        }
+      } else {
+        if (c.version !== w.version) throw new Rejected('stale')
+        if (current) throw new Rejected('busy')
+        if (c.kind === 'refill') {
+          if (w.balance >= 100) throw new Rejected('enough')
+          post(owner, 'refill', 100 - w.balance, c.id)
+        } else {
+          const game = fixtures.find(g => g.id === c.game)!
+          if (!Number.isSafeInteger(w.balance - game.stake + game.payout)) throw new Rejected('limit')
+          round = randomUUID()
+          db.prepare("INSERT INTO round VALUES (?,?,?,?,?,?,'active',?,NULL)")
+            .run(round,owner,game.id,game.version,game.stake,game.payout,now())
+          post(owner,'stake',-game.stake,c.id,round)
+        }
+      }
+      const receipt = { ...wallet(owner), round }
+      db.prepare('INSERT INTO request VALUES(?,?,?,?)').run(owner,c.id,payload,JSON.stringify(receipt))
+      return receipt
+    })
+  }
+  function snapshot(owner: string) {
+    return transaction(() => {
+      if (!wallet(owner)) throw new Rejected('session')
+      const r = active(owner)
+      // No client can request a refund. A retired fixture with no compatible handler is unrecoverable.
+      if (r && !fixtures.some(g => g.id === r.game && g.version === r.rules))
+        closeRound(owner,r,'retired-version',true)
+      const history = db.prepare(`
+        SELECT l.seq,l.kind,l.delta,l.balance,l.ts,l.round_id AS round,r.game,r.status,r.stake,r.prize
+        FROM ledger l LEFT JOIN round r ON l.round_id=r.id AND l.owner=r.owner
+        WHERE l.owner=? ORDER BY l.seq DESC`).all(owner)
+      return { ...wallet(owner), history, active: active(owner) ?? null, games: fixtures }
+    })
+  }
+  return { create, command, snapshot, has: (owner: string) => !!wallet(owner), close: () => db.close() }
+}
