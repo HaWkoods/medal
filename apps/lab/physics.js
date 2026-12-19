@@ -10,15 +10,15 @@ export const G=392.4
 export const edge=t=>-2.60-1.52*Math.cos(2*Math.PI*t/3.6)
 export const BLOCK=-4.2
 export const WIDTH=13.1
-export const RIM=.024
-export const RISE=.155
-export const RUN=.76
-export function lip(rise=RISE){
-  const angle=Math.atan2(rise,RUN),thickness=.06
+export const RIM=.016
+export const RISE=.19
+export const RUN=.35
+export function lip(rise=RISE,run=RUN){
+  const angle=Math.atan2(rise,run),thickness=.06
   return {angle,thickness,length:Math.hypot(RUN,rise),
-    y:(rise-thickness*Math.cos(angle))/2,z:FRONT-(RUN-thickness*Math.sin(angle))/2}
+    y:(rise-thickness*Math.cos(angle))/2,z:FRONT-(run-thickness*Math.sin(angle))/2}
 }
-export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
+export const settings={mass:.008,friction:.25,bounce:.055,deckFriction:.71,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
 const slope=Math.tan(RAIL.angle)
@@ -48,7 +48,7 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/100)*.1,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM,run=RUN,friction=settings.friction}={}) {
   if(![1,100,500,1000].includes(count))throw Error('unsupported preset')
   const world=new R.World({x:0,y:-G,z:0})
   world.timestep=dt
@@ -60,12 +60,12 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM}={}) {
   function slab(x,y,z,w,h,d,moving=false) {
     const desc=moving?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed()
     const body=world.createRigidBody(desc.setTranslation(x,y,z))
-    world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce),body)
+    world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction+settings.friction-friction).setRestitution(settings.deckBounce),body)
     return body
   }
   slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
   if(rise){
-    const {angle,y,z,thickness,length}=lip(rise)
+    const {angle,y,z,thickness,length}=lip(rise,run)
     const ramp=slab(0,y,z,WIDTH,thickness,length)
     ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
   }
@@ -79,7 +79,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,rim=RIM}={}) {
     const shape=rim?R.ColliderDesc.roundCylinder(HEIGHT/2-rim,.5-rim,rim)
       :R.ColliderDesc.cylinder(HEIGHT/2,.5)
     shape.setContactSkin(.005).setMass(settings.mass)
-      .setFriction(settings.friction).setRestitution(settings.bounce)
+      .setFriction(friction).setRestitution(settings.bounce)
     world.createCollider(shape,body)
     if(!launch && count===100){
       // A fixed pose per token keeps the engraving attached as neighbours fall.

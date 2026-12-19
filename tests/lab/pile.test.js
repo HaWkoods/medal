@@ -66,11 +66,13 @@ for(const dt of [STEP,STEP/2]){
     assert.ok(r.rear&&r.lead&&r.lead>r.rear)
   })
 }
-test('同じ初期配置で縁の高さと角丸を比較',()=>{
-  for(const rim of [0,.014,.024,.035]){
-    for(const rise of [0,.08,.155,.24]){
-      try {console.log('TRIAL',rim,rise,JSON.stringify(stroke(STEP,{rise,rim})))}
-      catch(e){console.log('TRIAL',rim,rise,e.message)}
+test('同じ初期配置で勾配と摩擦を比較',()=>{
+  for(const friction of [.25,.44]){
+    for(const rim of [0,.016,.032]){
+      for(const [run,rise] of [[.76,0],[.76,.19],[.45,.16],[.35,.19],[.28,.18],[.32,.24],[.2,.2]]){
+        try {console.log('TRIAL',friction,rim,run,rise,JSON.stringify(stroke(STEP,{run,rise,rim,friction})))}
+        catch(e){console.log('TRIAL',friction,rim,run,rise,e.message)}
+      }
     }
   }
 })
