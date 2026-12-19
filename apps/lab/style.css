@@ -75,3 +75,11 @@ dd{font-weight:650;color:var(--blue);font-variant-numeric:tabular-nums}
   aside{display:block}.block{padding:16px}
   #hint{font-size:12px}
 }
+#hint{background:#0b0e1cd4;border-radius:9px;padding:5px 12px;color:#e7ebff}
+#wheel-state{padding:16px 0 6px;color:var(--dim);line-height:1.8}
+#pocket{margin-bottom:12px;color:var(--gold)}
+@media(max-width:470px){
+  .switch button,#center{padding-inline:7px;font-size:12px}
+  .switch{left:6px}
+  #center{right:6px}
+}

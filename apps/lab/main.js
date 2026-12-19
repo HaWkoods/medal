@@ -4,7 +4,7 @@ import {STEP} from './physics.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('view')
-let scene,worker,frame,epoch=0,ready=false,halt=false,inspect=false,sound=false,failed=false
+let wheel=false,scene,worker,frame,epoch=0,ready=false,halt=false,inspect=false,sound=false,failed=false
 let mark=0,lastTime=0,lastTick=0,samples=[],intervals=[],bench=null,result=null,engine
 let spin=!matchMedia('(prefers-reduced-motion: reduce)').matches
 const message=s=>{$('status').textContent=s}
@@ -13,14 +13,27 @@ const stopped=()=>halt||inspect||document.hidden
 const preset=()=>Number($('preset').value)
 function controls(){
   const locked=!!bench||!ready||failed
-  for(const name of ['pause','drop','aim','left','right','reset','preset','quality','inspect','board','center'])
+  for(const name of ['pause','drop','aim','left','right','reset','preset','quality','inspect','board','center','wheel'])
     $(name).disabled=locked
   for(const name of ['drop','aim','left','right'])$(name).disabled=locked||inspect||halt
-  $('pause').disabled=locked||inspect
+  const ended=wheel&&(frame?.pocket||frame?.timeout)
+  if(wheel&&frame?.inserted){
+    for(const name of ['aim','left','right'])$(name).disabled=true
+    $('drop').disabled=locked||!ended
+  }
+  $('pause').disabled=locked||inspect||!!ended
+  $('wheel').setAttribute('aria-pressed',String(wheel))
+  $('deck-options').hidden=wheel
+  $('wheel-state').hidden=!wheel
+  $('settings').textContent=wheel?'ボール抽選':'盤面設定'
+  $('aim-label').textContent=wheel?'投出方向':'投入位置'
+  $('drop').textContent=wheel?(ended?'もう一度':frame?.inserted?'抽選中':'ボール投下'):'1枚投入'
+  $('bench').hidden=$('help').hidden=wheel
+  $('report').hidden=wheel||!result
   $('pause').textContent=halt?'再開':'一時停止'
   $('bench').disabled=!ready||failed||inspect
   $('bench').textContent=bench?'計測を中止':'10秒間 計測する'
-  $('board').setAttribute('aria-pressed',String(!inspect))
+  $('board').setAttribute('aria-pressed',String(!inspect&&!wheel))
   $('inspect').setAttribute('aria-pressed',String(inspect))
   $('hint').textContent=inspect?'直径 25 mm　厚さ 2.4 mm　質量 8 g':'ドラッグで回転・ホイールで拡大'
 }
@@ -44,16 +57,26 @@ function reset(){
   message('')
   clearWindow()
   controls()
-  send('reset',{count:preset(),paused:stopped()})
+  send('reset',{count:preset(),wheel,paused:stopped()})
 }
 function pause(){
   clearWindow()
   send('pause',{value:stopped()})
   controls()
 }
-function mode(detail){
-  inspect=detail
-  scene.inspect(detail)
+function mode(kind){
+  const wasWheel=wheel
+  wheel=kind==='wheel'
+  inspect=kind==='inspect'
+  scene.mode(kind)
+  if(wasWheel!==wheel){
+    epoch++;ready=false;frame=null;halt=false
+    clearWindow();message('')
+    $('pocket').textContent='投下待ち'
+    controls()
+    send('reset',{count:preset(),wheel,resume:!wheel,paused:stopped()})
+    return
+  }
   spin=!matchMedia('(prefers-reduced-motion: reduce)').matches
   pause()
 }
@@ -62,7 +85,12 @@ function input(x){
   $('aim').value=String(x)
 }
 function drop(){
-  if(!ready||stopped()||bench)return
+  if(wheel&&(frame?.pocket||frame?.timeout)){
+    $('pocket').textContent='投下待ち'
+    reset()
+    return
+  }
+  if(!ready||stopped()||bench||wheel&&frame?.inserted)return
   message('')
   send('drop',{x:Number($('aim').value)})
 }
@@ -119,7 +147,13 @@ function receive({data}){
   if(data.type==='blocked')return message('投入間隔が短いか、盤面上限の1,100枚に達しています。')
   if(data.type!=='frame')return
   const fallen=data.fallen>(frame?.fallen??0)
+  const wheelChanged=wheel&&(!frame||data.inserted!==frame.inserted||data.pocket!==frame.pocket||data.timeout!==frame.timeout)
   frame=data
+  if(wheelChanged){
+    $('pocket').textContent=data.pocket?'入賞　'+data.pocket+' 番':data.timeout?'時間切れ':data.inserted?'抽選中':'投下待ち'
+    if(data.pocket||data.timeout){halt=true;send('pause',{value:true})}
+    controls()
+  }
   if(!ready){
     ready=true
     $('loading').hidden=true
@@ -136,10 +170,11 @@ function receive({data}){
     if($(name).textContent!==txt)$(name).textContent=txt
   }
 }
-$('board').onclick=()=>mode(false)
-$('inspect').onclick=()=>mode(true)
+$('board').onclick=()=>mode('board')
+$('inspect').onclick=()=>mode('inspect')
+$('wheel').onclick=()=>mode('wheel')
 $('pause').onclick=()=>{halt=!halt;pause()}
-$('preset').onchange=$('reset').onclick=()=>{if(inspect)mode(false);reset()}
+$('preset').onchange=$('reset').onclick=()=>{if(inspect)mode('board');reset()}
 $('drop').onclick=drop
 $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)

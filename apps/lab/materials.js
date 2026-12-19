@@ -40,8 +40,12 @@ function circle(c,x,y,r,color,width=0){
 }
 function stamp(c,reverse,bump){
   c.translate(256,256)
+  c.rotate(-Math.PI/2)
   const dark=bump?'#141414':'#955111',mid=bump?'#696969':'#ecaa46',high=bump?'#eee':'#ffe8a3'
   circle(c,0,0,256,mid)
+  if(!bump){
+    for(let i=0;i<240;i++)circle(c,0,0,i,i%3?'#ffebae22':'#99571236',.7)
+  }
   for(const [r,width,col] of [[247,10,high],[236,4,dark],[221,2,high],[161,5,dark],[155,4,high],[149,3,dark]])circle(c,0,0,r,col,width)
   for(let i=0;i<96;i++){
     c.rotate(Math.PI/48);circle(c,0,-230,3.2,high)
@@ -107,7 +111,7 @@ export function medalMaterials(){
     ...[false,true].map(reverse=>new T.MeshStandardMaterial({
       map:texture(512,512,c=>stamp(c,reverse,false)),
       bumpMap:texture(512,512,c=>stamp(c,reverse,true),false),
-      bumpScale:.012,metalness:.76,roughness:.305
+      bumpScale:.019,metalness:.76,roughness:.305
     }))]
 }
 export function marquee(){

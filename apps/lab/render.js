@@ -1,3 +1,4 @@
+import {carousel} from './carousel.js'
 import * as T from './three.module.js'
 import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP} from './physics.js'
 import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial} from './materials.js'
@@ -117,16 +118,21 @@ export function display(canvas) {
     light.position.set(x,2.3,.6);board.add(light)
   }
   const dummy=new T.Object3D()
+  let wheel,rolling=false
   let detail=false,low=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
   function project(){
     const size=canvas.getBoundingClientRect()
     if(!size.width||!size.height)return
     camera.aspect=size.width/size.height
-    renderer.setPixelRatio(Math.min(devicePixelRatio,low?1:1.75))
+    renderer.setPixelRatio(low?Math.min(.85,740/size.width):Math.min(devicePixelRatio,1.75))
     renderer.setSize(size.width,size.height,false)
     camera.updateProjectionMatrix()
   }
   function update(frame,x){
+    if(frame.wheel){
+      wheel.update(frame,x)
+      return
+    }
     pusher.position.z=frame.edge
     rail.position.x=x
     mesh.count=frame.count
@@ -152,7 +158,7 @@ export function display(canvas) {
       camera.position.set(0,0,2.45/Math.min(1,camera.aspect)/zoom)
       camera.lookAt(0,0,0)
     }else{
-      const d=Math.max(23,32/camera.aspect)/zoom
+      const d=(rolling?Math.max(27,27/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
       camera.position.set(d*Math.cos(pitch)*Math.sin(side),.62+d*Math.sin(pitch),d*Math.cos(pitch)*Math.cos(side))
       camera.lookAt(0,.62,0)
     }
@@ -163,11 +169,17 @@ export function display(canvas) {
     if(detail){turn+=dx*.012;tilt=clamp(tilt+dy*.012,-Math.PI,Math.PI)}
     else {side=clamp(side-dx*.005,-.72,.72);pitch=clamp(pitch+dy*.004,.4,1.33)}
   }
-  function resetView(){side=0;pitch=.8;turn=0;tilt=1.14;zoom=1}
+  function resetView(){side=0;pitch=rolling?1.14:.8;turn=0;tilt=1.14;zoom=1}
   new ResizeObserver(project).observe(canvas)
   project()
   return {render,update,orbit,resetView,
     zoom:n=>{zoom=clamp(zoom*n,.75,1.85)},
     quality:value=>{low=value;project()},
-    inspect:value=>{detail=value;solo.visible=detail;board.visible=!detail;resetView()}}
+    mode:kind=>{
+      detail=kind==='inspect'
+      rolling=kind==='wheel'
+      if(rolling&&!wheel)wheel=carousel(scene)
+      if(wheel)wheel.group.visible=rolling
+      solo.visible=detail;board.visible=!detail&&!rolling;resetView()
+    }}
 }
