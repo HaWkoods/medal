@@ -16,6 +16,13 @@ export function display(canvas,invalidate=()=>{}) {
   const glow=led(0x87fffc),pink=led(0xff89d4),warm=led(0xffeca3),black=metal(0x101127,.26)
   const glass=new T.MeshPhysicalMaterial({color:0x93eaff,roughness:.08,opacity:.16,transparent:true,depthWrite:false})
   const cube=new T.BoxGeometry()
+  // Bake the cabinet's top, front and side shading into the shared box.
+  const {position,normal}=cube.attributes,tones=[]
+  for(let i=0;i<position.count;i++){
+    const value=.58+.39*normal.getY(i)+.15*normal.getZ(i)+.12*position.getY(i)
+    tones.push(value*.95,value,Math.min(1.12,value+.09))
+  }
+  cube.setAttribute('color',new T.Float32BufferAttribute(tones,3))
   function box(x,y,z,w,h,d,mat,parent=board){
     const mesh=new T.Mesh(cube,mat)
     mesh.receiveShadow=true
@@ -142,7 +149,7 @@ export function display(canvas,invalidate=()=>{}) {
   board.traverse(obj=>{
     const m=obj.material
     if(!m?.isMeshStandardMaterial||m.transparent)return
-    const simple=new T.MeshBasicMaterial({color:m.color,map:m.map})
+    const simple=new T.MeshBasicMaterial({color:m.color,map:m.map,vertexColors:obj.geometry===cube})
     options.push([obj,m,simple])
   })
   // A single instanced mesh shares the three materials and the same pose buffer.

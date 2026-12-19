@@ -48,6 +48,7 @@ function draw(t){
       if(sound)playDeck(next,next.fallen-frame.fallen)
       frame=next
       $('count').textContent=frame.count
+      if(film.index<frames.length/2&&i>=frames.length/2)message('押し板が前進し、下段のメダルを押しています。')
       film.index=i
       result(frame.transferred-before.transferred,frame.lost-before.lost,frame.fallen-before.fallen)
     }else if(!film.repaint)return invalidate()
@@ -67,8 +68,9 @@ function finish(){
   show(readFrame(state.frame))
   result(receipt.transfer,receipt.side,receipt.prize)
   $('balance').textContent=state.balance.toLocaleString('ja-JP')
-  message(state.balance===0?'残高は0枚です。バンクで無料補充できます。':
-    '1往復完了　投入 1枚 ／ 払出 '+receipt.prize+'枚')
+  const delta=receipt.prize-1
+  message('投入 1枚 ／ 払出 '+receipt.prize+'枚 ／ 差引 '+(delta>0?'+':'')+delta+'枚'+
+    (state.balance===0?'　バンクで無料補充できます。':''))
   controls()
   if(refreshNeeded)void sync()
 }
@@ -128,7 +130,8 @@ async function sync(drop=false){
           film={receipt,frames,before:frame,index:-1,elapsed:0,paused:false}
           state=next
           result(0,0,0)
-          message('上段から下段へ移るメダルに注目！')
+          $('balance').textContent='…'
+          message('上段が後退しています。')
           if(localStorage.motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches)finish()
           else invalidate()
         }

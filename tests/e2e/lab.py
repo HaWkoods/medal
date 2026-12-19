@@ -66,6 +66,13 @@ def run(browser):
     assert not commands,commands
     assert not errors,errors
     print('PASS: lab, medal, worker, pause, insertion, measurement, download, isolated guest')
+    page.add_init_script("""{
+      window.draws=0
+      const gl=WebGL2RenderingContext.prototype
+      const draw=gl.drawElementsInstanced
+      gl.drawElementsInstanced=function(...args){window.draws++;return draw.apply(this,args)}
+    }""")
+    page.set_viewport_size({'width':1440,'height':940})
     page.locator('.luna-entry').click()
     expect(page.locator('#drop')).to_be_enabled(timeout=30000)
     expect(page.locator('#count')).to_have_text('90')
@@ -80,6 +87,14 @@ def run(browser):
     expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
     expect(page.locator('#balance')).to_have_text(str(turn['state']['balance']))
     picture('luna')
+    page.wait_for_function('window.draws>0')
+    idle=page.evaluate("""async()=>{
+      const n=window.draws
+      await new Promise(r=>setTimeout(r,700))
+      return window.draws-n
+    }""")
+    print('LUNA idle draws',idle)
+    assert idle==0
     page.reload()
     expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']),timeout=20000)
     click('right')

@@ -49,3 +49,28 @@ test('実際のワーカー、応答消失、再起動、別タブ、異常時�
   db.close()
   console.log('RESTORE',end.state.frame.count,end.state.balance)
 })
+
+test('横穴を除外し手前への落下だけを共通口座に払う',async t=>{
+  const store=openStore(':memory:'),machine=createMachine()
+  t.after(()=>{machine.close();store.close()})
+  store.create('C')
+  let front=0,side=0,plays=0
+  for(const lane of [0,-80,80,-119,119,20,0,0,-20,40,-40,0]){
+    const version=store.lunaState('C').version
+    const input={lane,version,rules:1,id:randomUUID()}
+    const {state,receipt}=await store.luna('C',input,machine.compute)
+    plays++
+    front+=receipt.prize
+    side+=receipt.side
+    assert.equal(state.frame.fallen,front)
+    assert.equal(state.frame.lost,side)
+    assert.equal(state.balance,1000-plays+front)
+    if(front&&side){
+      const retry=await store.luna('C',input,machine.compute)
+      assert.equal(retry.state.balance,state.balance)
+      assert.equal(store.snapshot('C').history.filter(h=>h.kind==='payout').length,plays)
+      break
+    }
+  }
+  assert.ok(front>0&&side>0)
+})
