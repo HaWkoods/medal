@@ -36,7 +36,7 @@ function restoredTick(saved,engine){
 export function tierLayout(i){
   if(i>=85){
     // Leave openings between the front discs. The moving support and rear rows determine when they tip.
-    const [x,z]=[[-4.17,-2.39],[-2.26,-2.18],[-.48,-2.28],[1.44,-2.42],[4.08,-2.09]][i-85]
+    const [x,z]=[[-4.17,-2.39],[-2.52,-2.18],[-.03,-2.28],[1.44,-2.42],[3.63,-2.09]][i-85]
     return {x,y:TIER.top+.055,z}
   }
   if(i>=65){
@@ -45,9 +45,9 @@ export function tierLayout(i){
       y:TIER.top+.055,z:(j<10?-4.425:-3.44)+.025*Math.cos(j*4.3)}
   }
   if(i>=60){
-    const j=[6,13,28,31,45][i-60]
+    const j=[6,13,28,51,56][i-60]
     const p=tierLayout(j)
-    return {...p,x:p.x+.535,y:.16,z:p.z+.06}
+    return {...p,x:p.x+.535,y:j>=50?.325:.16,z:p.z+(j>=50?.29:.06)}
   }
   const row=Math.floor(i/10)
   return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
