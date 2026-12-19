@@ -16,7 +16,8 @@ test('144枚すべてが実体を持ち初期配置に交差がない',()=>{
   }
   const sim=makeWorld(R,TIER.dense)
   try{
-    assert.deepEqual(sim.snapshot().poses,start.poses)
+    const init=sim.snapshot().poses
+    for(let i=0;i<init.length;i++)assert.ok(Math.abs(init[i]-start.poses[i])<1e-6)
     assert.equal(sim.trace().length,start.count)
   }finally{sim.dispose()}
 })

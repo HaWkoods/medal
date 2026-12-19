@@ -35,19 +35,20 @@ function restoredTick(saved,engine){
   return saved.tick/period*CYCLE_TICKS
 }
 // Fill the empty pairs between base discs, keeping the two front overhangs.
-const bridges=Array.from({length:50},(_,i)=>i).filter(i=>i%10!==9&&![6,13,28].includes(i))
+const bridges=Array.from({length:40},(_,i)=>i).filter(i=>i%10!==9&&![6,13,28].includes(i))
 export function tierLayout(i){
   if(i>=136){
     const a=tierLayout([65,68,71,73,76,78,80,82][i-136])
     return {x:a.x+.54,y:TIER.top+.165,z:a.z+.14}
   }
-  if(i>=132){
-    const a=tierLayout([94,103,110,114][i-132])
-    return {x:a.x+.44,y:.275,z:a.z+.26}
+  if(i>=123){
+    const j=[1,4,8,12,16,20,23,27,30,32,34,36,38][i-123]
+    const a=tierLayout(j)
+    return {x:a.x+.14+.009*Math.cos(i),y:.278,z:a.z+.22}
   }
   if(i>=90){
     const a=tierLayout(bridges[i-90])
-    return {x:a.x+.535+.009*Math.sin(7*i),y:bridges[i-90]>=40?.325:.164,z:a.z+.06+.005*Math.cos(5*i)}
+    return {x:a.x+.535+.009*Math.sin(7*i),y:.164,z:a.z+.06+.005*Math.cos(5*i)}
   }
   if(i>=85){
     // Leave openings between the front discs. The moving support and rear rows determine when they tip.

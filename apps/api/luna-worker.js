@@ -1,28 +1,59 @@
-// Isolate the fixed-step simulation from the HTTP loop. The browser never submits a result.
+// One world per stroke. Only the authoritative end pose and the Rapier snapshot are persisted.
 import {parentPort} from 'node:worker_threads'
 import R from '../lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {makeWorld,STEP,TIER,CYCLE_TICKS} from '../lab/physics.js'
+import {makeWorld,STEP,CYCLE_TICKS,FEED_TICKS} from '../lab/physics.js'
 await R.init()
-parentPort.on('message',({lane,saved})=>{
+let running
+parentPort.on('message',message=>{
+  if(message.type==='feed'){running?.queue.push(message.lane);return}
+  if(message.type==='skip'){if(running)running.skip=true;return}
+  if(message.type==='start')void play(message)
+})
+function encode(poses,compact){
+  // Drawing only. Positions have 1/1024 diameter resolution. Keep outliers and final poses lossless.
+  if(compact){
+    const short=new Int16Array(poses.length)
+    for(let i=0;i<short.length;i++){
+      const n=Math.round(poses[i]*(i%7<3?1024:32767))
+      if(Math.abs(n)>32767)return encode(poses,false)
+      short[i]=n
+    }
+    return {packed:Buffer.from(short.buffer).toString('base64')}
+  }
+  return {poses:Buffer.from(poses.buffer).toString('base64')}
+}
+async function play({lane,saved,count,live}){
   let sim
+  const run=running={queue:[lane],skip:false}
   try{
-    sim=makeWorld(R,TIER.count,STEP,{saved})
-    if(!sim.drop(lane/20))throw Error('投入できません')
-    const frames=[]
-    let peak=0,knock=0,slide=0
-    // Record 40 Hz for presentation. All contacts still run at 120 Hz or faster.
-    for(let i=1;i<=CYCLE_TICKS;i++){
+    sim=makeWorld(R,count,STEP,{saved})
+    const frames=[],shots=[]
+    let peak=0,knock=0,slide=0,lastSent=-Infinity
+    const start=performance.now()
+    for(let i=0;i<CYCLE_TICKS;i++){
+      if(run.queue.length&&i+FEED_TICKS<=CYCLE_TICKS&&sim.drop(run.queue[0]/20))
+        shots.push({lane:run.queue.shift(),tick:i})
+      if(!shots.length)throw Error('投入できません')
       peak=Math.max(peak,sim.step())
       knock=Math.max(knock,sim.contact.edge)
       slide=Math.max(slide,sim.contact.slide)
-      if(i%3===0){
-        const {poses,...s}=sim.snapshot()
-        frames.push({...s,poses:Buffer.from(poses.buffer).toString('base64'),peak,knock,slide})
-        peak=knock=slide=0
+      const done=i+1===CYCLE_TICKS
+      if(!done&&(run.skip||(i+1)%3!==0))continue
+      if(live&&!run.skip&&!done){
+        // Yield even on a slow machine so new input is accepted between batches.
+        const delay=start+(i+1)*STEP*1000-performance.now()
+        await new Promise(resolve=>delay>1?setTimeout(resolve,delay):setImmediate(resolve))
+        if(run.skip||performance.now()-lastSent<15)continue
+        lastSent=performance.now()
       }
+      const {poses,...s}=sim.snapshot()
+      const frame={...s,...encode(poses,live&&!done),peak,knock,slide}
+      if(!live||done)frames.push(frame)
+      else parentPort.postMessage({frame})
+      peak=knock=slide=0
     }
     const {bytes,...metadata}=sim.save()
-    parentPort.postMessage({bytes,metadata,frames,events:sim.events})
+    parentPort.postMessage({turn:{bytes,metadata,frames,events:sim.events,shots}},[bytes.buffer])
   }catch(error){parentPort.postMessage({error:String(error.message)})}
-  finally{sim?.dispose()}
-})
+  finally{running=null;sim?.dispose()}
+}
