@@ -60,6 +60,7 @@ for(const dt of [STEP,STEP/2])test('密集した台で落下・押し合い・�
     const front=shifted.size
     console.log('DENSE',dt,JSON.stringify({f,pushed:pushed.size,moved:moved.size,front}))
     assert.ok(pushed.size>0&&moved.size>0&&front>0)
+    assert.ok(frontRow.some(c=>c.body.isValid()&&c.body.translation().z-z0.get(c.id)>.04))
     assert.ok(f.transferred>0&&f.transferred<upper.length)
     assert.equal(f.count+f.fallen+f.lost,145)
   }finally{sim.dispose()}
@@ -103,7 +104,7 @@ if(process.env.MEDAL_SPACING==='1')for(const [offset,bedFriction] of [[0,.055],[
   })
 }
 
-for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.15],[.37,.08]]){
+if(process.env.MEDAL_SPACING==='1')for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.15],[.37,.08]]){
   test('前進中の先頭列変位 '+offset,()=>{
     for(const dt of [STEP,STEP/2]){
       const sim=makeWorld(R,TIER.dense,dt,{offset,bedFriction})
@@ -123,3 +124,43 @@ for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.1
     }
   })
 }
+
+test('往復の終わりにレールを離れた個体を復元後も細かい刻みで着地させる',()=>{
+  const sim=makeWorld(R,TIER.dense)
+  let next
+  try{
+    sim.drop(0)
+    for(let i=0;i<CYCLE_TICKS;i++){
+      if(i===CYCLE_TICKS-FEED_TICKS)assert.ok(sim.drop(2))
+      sim.step()
+    }
+    const saved=sim.save()
+    assert.ok(saved.landingRemaining>0)
+    next=makeWorld(R,TIER.dense,STEP,{saved})
+    for(let i=0;i<20;i++){
+      sim.step()
+      next.step()
+      assert.equal(next.world.timestep,sim.world.timestep)
+    }
+    assert.ok(next.events.some(e=>e.id===TIER.dense+2&&e.type==='upper'))
+    assert.equal(next.snapshot().inserted,2)
+  }finally{sim.dispose();next?.dispose()}
+})
+
+test('連続する4往復で手前・横穴の両経路を通り、退出個体は重複しない',()=>{
+  const sim=makeWorld(R,TIER.dense)
+  try{
+    for(let k=0;k<4;k++)for(let i=0;i<CYCLE_TICKS;i++){
+      if(!i)assert.ok(sim.drop(0))
+      else if(k&&i%48===0)assert.ok(sim.drop(5*Math.sin(i*.1+k)))
+      sim.step()
+    }
+    const exits=sim.events.filter(e=>e.type==='front'||e.type==='side')
+    const {poses,...f}=sim.snapshot()
+    console.log('DENSE exits',JSON.stringify(f))
+    assert.equal(new Set(exits.map(e=>e.id)).size,exits.length)
+    assert.equal(f.inserted,31)
+    assert.ok(f.fallen>0&&f.lost>0)
+    assert.equal(f.count+f.fallen+f.lost,TIER.dense+f.inserted)
+  }finally{sim.dispose()}
+})

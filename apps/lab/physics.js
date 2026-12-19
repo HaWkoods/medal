@@ -24,8 +24,8 @@ export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckB
 // A driven guide holds the coin until its centre reaches the lip.
 export const TIER={count:90,dense:144,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
 export const isTier=count=>count===TIER.count||count===TIER.dense
-export const DENSE_OFFSET=.30
-export const DENSE_FRICTION=.18
+export const DENSE_OFFSET=.18
+export const DENSE_FRICTION=.10
 export const CYCLE_SECONDS=4
 export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
 export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
@@ -134,7 +134,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
   world.timestep=dt
   world.numSolverIterations=5
   world.maxCcdSubsteps=2
-  let tick=start,inserted=0,fallen=0,cooldown=0,landingUntil=0,feed=null
+  let tick=start,inserted=0,fallen=0,cooldown=0,landingUntil=start+(saved?.landingRemaining??0),feed=null
   let lost=0,transferred=0,plate
   const events=[]
   const contact={impact:0,edge:0,slide:0}
@@ -270,6 +270,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
   function save(){
     if(!tier||feed||tick%CYCLE_TICKS!==0||dt!==STEP)throw Error('往復の終端で保存してください')
     return {format:2,engine:R.version(),tick,inserted,fallen,lost,transferred,plate:plate.handle,
+      landingRemaining:Math.max(0,landingUntil-tick),
       coins:coins.map(({body,...item})=>({...item,handle:body.handle})),bytes:world.takeSnapshot()}
   }
   function trace(){
