@@ -113,7 +113,7 @@ function complete(t){
   const ratio=(frame.time-bench.time)/elapsed
   const render=stats(bench.frames),physics=stats(bench.samples)
   const settings={drawCalls:scene.calls(),width:canvas.width,height:canvas.height,quality:$('quality').value}
-  result={version:'0.3.2',engine,measuredAt:new Date().toISOString(),initial:preset(),
+  result={version:'0.4.0',engine,measuredAt:new Date().toISOString(),initial:preset(),
     seconds:elapsed,simulatedSeconds:frame.time-bench.time,stepSeconds:STEP,realTimeRatio:ratio,
     framesPerSecond:bench.frames.length/elapsed,frameMs:render,physicsStepMs:physics,
     remaining:frame.count,inserted:frame.inserted,fallen:frame.fallen,...settings,
@@ -125,18 +125,16 @@ function complete(t){
 function animate(t){
   if(failed)return
   if(frame && !document.hidden){
-    if(stopped()&&!dirty&&!(inspect&&spin&&t-lastPaint>32)||!stopped()&&!dirty&&painted===frame){
+    if(!dirty && (stopped() ? !(inspect&&spin&&t-lastPaint>32) : painted===frame)){
       requestAnimationFrame(animate)
       return
     }
     const delta=lastTick?t-lastTick:0
     if(lastTick && !stopped()) intervals.push(delta)
     lastTick=t
-    {
-      dirty=false;painted=frame;lastPaint=t
-      scene.update(frame,Number($('aim').value))
-      scene.render(spin?Math.min(delta/1000,.05):0)
-    }
+    dirty=false;painted=frame;lastPaint=t
+    scene.update(frame,Number($('aim').value))
+    scene.render(spin?Math.min(delta/1000,.05):0)
     if(bench){
       if(!bench.start){
         bench.start=t;bench.time=frame.time;bench.samples=[]

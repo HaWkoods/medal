@@ -10,6 +10,7 @@ function fail(error){
 }
 function report(){
   const state=sim.snapshot()
+  if(sim.events)sim.events.length=0
   postMessage({type:'frame',epoch,...state,peak,knock,slide,samples},[state.poses.buffer])
   peak=knock=slide=0
   samples=[]

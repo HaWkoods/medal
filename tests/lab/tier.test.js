@@ -62,4 +62,6 @@ test('往復ごとに保存して投入を継続',()=>{
       assert.equal(f.count+exits.size,f.inserted+TIER.count)
     }finally{sim.dispose()}
   }
+  assert.ok(saved.fallen>0 && saved.lost>0 && saved.transferred>0)
+  assert.equal(saved.fallen+saved.lost,exits.size)
 })

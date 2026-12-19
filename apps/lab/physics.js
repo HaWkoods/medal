@@ -22,7 +22,7 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 }
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
-export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.012}
+export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
 export const cycleEdge=t=>-2.38+1.74*Math.cos(2*Math.PI*t/3.6)
 export function tierLayout(i){
   if(i>=70){
@@ -36,6 +36,19 @@ export function tierLayout(i){
   }
   const row=Math.floor(i/10)
   return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
+}
+function initialRotation(i){
+  const half=i*1.2,s=Math.sin(half),c=Math.cos(half)
+  return i%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c}
+}
+// Draw the same opening layout without creating a second physics world.
+export function initialBoard(){
+  const poses=new Float32Array(TIER.count*7)
+  for(let i=0;i<TIER.count;i++){
+    const p=tierLayout(i),q=initialRotation(i)
+    poses.set([p.x,p.y,p.z,q.x,q.y,q.z,q.w],i*7)
+  }
+  return {poses,tier:true,edge:cycleEdge(0),count:TIER.count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
 }
 export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
@@ -66,7 +79,7 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.count?TIER.toe:TOE,saved=null}={}) {
   const tier=count===TIER.count
   const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
@@ -118,8 +131,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}
     world.createCollider(shape,body)
     if(!launch && (count===100||tier)){
       // A fixed pose per token keeps the engraving attached as neighbours fall.
-      const half=coins.length*1.2,s=Math.sin(half),c=Math.cos(half)
-      body.setRotation(coins.length%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c},true)
+      body.setRotation(initialRotation(coins.length),true)
     }
     if(launch) {
       body.setRotation(pitch,true)
