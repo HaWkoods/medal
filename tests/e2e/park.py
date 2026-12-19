@@ -22,8 +22,10 @@ def check(browser, url):
     see('1,000')
     for width,height in [(1440,1000),(768,1024),(360,800),(844,390)]:
         page.set_viewport_size({'width':width,'height':height})
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         shot('home-'+str(width))
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), page.evaluate(
+            "Array.from(document.querySelectorAll('body *')).filter(el=>el.getBoundingClientRect().right>innerWidth).map(el=>[el.tagName,el.className,el.getBoundingClientRect().right])"
+        )
     page.set_viewport_size({'width':1280,'height':900})
     click('fav-rocket')
     click('favorites')
