@@ -85,3 +85,28 @@ for(const dt of [STEP,STEP/2]){
     }finally{sim.dispose()}
   })
 }
+
+test('最短間隔で中央に連続投入してもレール上の枚数を含めて保存する',()=>{
+  const sim=makeWorld(R,100)
+  let strikes=0,sliding=0,knocks=0
+  try{
+    for(let i=0;i<720;i++){
+      if(i<420 && i%21===0){
+        assert.ok(sim.drop(0))
+        assert.equal(sim.drop(1),false)
+        const s=sim.snapshot()
+        assert.equal(s.feedingX,0)
+        assert.equal(s.count+s.fallen,100+s.inserted)
+      }
+      if(sim.step()>3)strikes++
+      if(sim.contact.slide>4)sliding++
+      if(sim.contact.edge>1.2)knocks++
+    }
+    const f=sim.snapshot()
+    assert.equal(f.inserted,20)
+    assert.equal(f.feedingX,undefined)
+    assert.equal(f.count+f.fallen,120)
+    assert.ok(strikes>0&&sliding>0&&knocks>0)
+    console.log('BURST',f.count,f.fallen,strikes,sliding,knocks)
+  }finally{sim.dispose()}
+})

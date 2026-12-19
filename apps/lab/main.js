@@ -106,7 +106,7 @@ function complete(t){
   const ratio=(frame.time-bench.time)/elapsed
   const render=stats(bench.frames),physics=stats(bench.samples)
   const settings={width:canvas.width,height:canvas.height,quality:$('quality').value}
-  result={version:'0.3.0',engine,measuredAt:new Date().toISOString(),initial:preset(),
+  result={version:'0.3.1',engine,measuredAt:new Date().toISOString(),initial:preset(),
     seconds:elapsed,simulatedSeconds:frame.time-bench.time,stepSeconds:STEP,realTimeRatio:ratio,
     framesPerSecond:bench.frames.length/elapsed,frameMs:render,physicsStepMs:physics,
     remaining:frame.count,inserted:frame.inserted,fallen:frame.fallen,...settings,
