@@ -76,3 +76,22 @@ test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
     }finally{sim.dispose()}
   }
 })
+
+for(const [rise,run] of [[.16,.42],[.11,.5],[.08,.56],[.05,.68],[.025,.82]]){
+  test('密集盤面の斜面比較 '+rise,()=>{
+    const sim=makeWorld(R,TIER.dense,STEP,{rise,run,toe:.002})
+    try{
+      const trace=sim.trace().slice(0,60)
+      const rows=()=>Array.from({length:6},(_,j)=>trace.slice(j*10,j*10+10).filter(c=>c.body.isValid()).map(c=>+c.body.translation().z.toFixed(2)))
+      for(let k=0;k<4;k++){
+        for(let i=0;i<CYCLE_TICKS;i++){
+          if(i===0)sim.drop(0)
+          else if(k&&i%48===0)sim.drop(5*Math.sin(i*.1+k))
+          sim.step()
+        }
+        const {poses,...f}=sim.snapshot()
+        console.log('RAMP',rise,k,JSON.stringify([f,k===0?rows():rows()[5]]))
+      }
+    }finally{sim.dispose()}
+  })
+}

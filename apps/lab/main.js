@@ -1,3 +1,4 @@
+import {bindDrop} from './input.js'
 import {stats} from './metrics.js'
 import {enable,clink,playDeck} from './sound.js'
 import {STEP,isTier} from './physics.js'
@@ -57,6 +58,7 @@ function clearWindow(){
   for(const name of ['fps','cost','ratio'])$(name).textContent='–'
 }
 function reset(){
+  stopHold()
   epoch++
   frame=null
   halt=false;ready=false
@@ -71,6 +73,7 @@ function pause(){
   controls()
 }
 function mode(kind){
+  stopHold()
   dirty=true
   const wasWheel=wheel
   wheel=kind==='wheel'
@@ -92,7 +95,7 @@ function input(x){
   if($('aim').disabled)return
   dirty=true;$('aim').value=String(x)
 }
-function drop(){
+function drop(repeating=false){
   if(wheel&&(frame?.pocket||frame?.timeout)){
     $('pocket').textContent='投下待ち'
     reset()
@@ -100,7 +103,7 @@ function drop(){
   }
   if(!ready||stopped()||bench||wheel&&frame?.inserted)return
   message('')
-  send('drop',{x:Number($('aim').value)})
+  send('drop',{x:Number($('aim').value),repeating})
 }
 function stopBench(note){
   bench=null
@@ -157,8 +160,10 @@ function receive({data}){
   if(data.type==='ready'){engine=data.version;reset();return}
   if(data.type==='error')return fail(data.message+'。初期化するにはページを再読み込みしてください。')
   if(data.epoch!==epoch)return
-  if(data.type==='blocked')return message('投入間隔が短いか、盤面上限の1,100枚に達しています。')
+  if(data.type==='blocked')return message('盤面上限の1,100枚に達しています。')
   if(data.type!=='frame')return
+  $('pending').hidden=!data.waiting
+  $('waiting').textContent=String(data.waiting??0)
   const fallen=frame?Math.max(0,data.fallen-frame.fallen):0
   const wheelChanged=wheel&&(!frame||data.inserted!==frame.inserted||data.pocket!==frame.pocket||data.timeout!==frame.timeout)
   frame=data
@@ -191,9 +196,9 @@ $('aim').oninput=()=>{dirty=true}
 $('board').onclick=()=>mode('board')
 $('inspect').onclick=()=>mode('inspect')
 $('wheel').onclick=()=>mode('wheel')
-$('pause').onclick=()=>{halt=!halt;pause()}
+$('pause').onclick=()=>{stopHold();halt=!halt;pause()}
 $('preset').onchange=$('reset').onclick=()=>{if(inspect)mode('board');reset()}
-$('drop').onclick=drop
+const stopHold=bindDrop($('drop'),drop,()=>!wheel&&!stopped()&&!bench)
 $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)
 $('quality').onchange=()=>{scene.quality($('quality').value==='low');clearWindow()}

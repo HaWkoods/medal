@@ -1,8 +1,9 @@
 import {makeWheel} from './wheel.js'
 import R from './rapier.mjs'
-import {makeWorld,STEP} from './physics.js'
+import {makeWorld,STEP,CAP} from './physics.js'
 
 let sim,deck,rotor,epoch,paused=true,previous=0,carry=0,timer,peak=0,knock=0,slide=0,samples=[],lastPost=0
+const waiting=[]
 function fail(error){
   paused=true
   clearTimeout(timer)
@@ -11,7 +12,7 @@ function fail(error){
 function report(){
   const state=sim.snapshot()
   if(sim.events)sim.events.length=0
-  postMessage({type:'frame',epoch,...state,peak,knock,slide,samples},[state.poses.buffer])
+  postMessage({type:'frame',epoch,waiting:waiting.length,...state,peak,knock,slide,samples},[state.poses.buffer])
   peak=knock=slide=0
   samples=[]
   lastPost=performance.now()
@@ -25,6 +26,7 @@ function pump(){
     previous=t
     while(carry>=STEP){
       const start=performance.now()
+      if(sim===deck&&waiting.length&&sim.drop(waiting[0]))waiting.shift()
       peak=Math.max(peak,sim.step())
       if(sim.contact){
         knock=Math.max(knock,sim.contact.edge)
@@ -54,6 +56,7 @@ function handle({data:m}){
         sim=rotor
       }else{
         if(!m.resume||!deck){
+          waiting.length=0
           deck?.dispose()
           deck=makeWorld(R,m.count)
         }
@@ -66,7 +69,13 @@ function handle({data:m}){
     }else if(m.epoch===epoch){
       if(m.kind==='pause')pause(m.value)
       if(m.kind==='drop'){
-        const ok=!paused && sim.drop(m.x)
+        if(!paused&&sim===deck&&(waiting.length||!sim.drop(m.x))){
+          if(!Number.isFinite(m.x)||sim.snapshot().count+waiting.length>=CAP)postMessage({type:'blocked',epoch})
+          else if(!m.repeating||!waiting.length)waiting.push(m.x)
+          report()
+          return
+        }
+        const ok=!paused&&(sim===deck||sim.drop(m.x))
         if(ok)report()
         else postMessage({type:'blocked',epoch})
       }
