@@ -23,14 +23,29 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
 export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
-export const cycleEdge=t=>-2.38+1.74*Math.cos(2*Math.PI*t/3.6)
+export const CYCLE_SECONDS=4
+export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
+export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
+function restoredTick(saved,engine){
+  // Both drive profiles meet at the same forward limit. Preserve the bodies and elapsed cycles.
+  const period=saved.format===1?432:saved.format===2?CYCLE_TICKS:0
+  if(!period||saved.engine!==engine||!Number.isSafeInteger(saved.tick)||saved.tick<0||saved.tick%period!==0)
+    throw Error('盤面の保存版が異なります')
+  return saved.tick/period*CYCLE_TICKS
+}
 export function tierLayout(i){
-  if(i>=70){
-    const j=i-70
-    return {x:(j%10-4.5)*1.09+(j<10?-.15:.15),y:TIER.top+.055,z:j<10?-4.414:-3.36}
+  if(i>=85){
+    // Leave openings between the front discs. The moving support and rear rows determine when they tip.
+    const [x,z]=[[-4.17,-2.39],[-2.26,-2.18],[-.48,-2.28],[1.44,-2.42],[4.08,-2.09]][i-85]
+    return {x,y:TIER.top+.055,z}
+  }
+  if(i>=65){
+    const j=i-65
+    return {x:(j%10-4.5)*1.11+(j<10?-.27:.27)+.024*Math.sin(j*3.7),
+      y:TIER.top+.055,z:(j<10?-4.425:-3.44)+.025*Math.cos(j*4.3)}
   }
   if(i>=60){
-    const j=[1,6,13,18,22,26,30,35,42,47][i-60]
+    const j=[6,13,28,31,45][i-60]
     const p=tierLayout(j)
     return {...p,x:p.x+.535,y:.16,z:p.z+.06}
   }
@@ -83,13 +98,14 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
   const tier=count===TIER.count
   const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
-  if(saved&&(!tier||saved.format!==1||saved.engine!==R.version()))throw Error('盤面の保存版が異なります')
+  const start=saved?restoredTick(saved,R.version()):0
+  if(saved&&(!tier||dt!==STEP))throw Error('盤面の保存条件が異なります')
   if(!tier&&![1,100,500,1000].includes(count))throw Error('unsupported preset')
   const world=saved?R.World.restoreSnapshot(saved.bytes):new R.World({x:0,y:-G,z:0})
   world.timestep=dt
   world.numSolverIterations=5
   world.maxCcdSubsteps=2
-  let tick=0,inserted=0,fallen=0,cooldown=0,landingUntil=0,feed=null
+  let tick=start,inserted=0,fallen=0,cooldown=0,landingUntil=0,feed=null
   let lost=0,transferred=0,plate
   const events=[]
   const contact={impact:0,edge:0,slide:0}
@@ -102,7 +118,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
   }
   if(saved){
     plate=world.getRigidBody(saved.plate)
-    tick=saved.tick;inserted=saved.inserted;fallen=saved.fallen;lost=saved.lost;transferred=saved.transferred
+    inserted=saved.inserted;fallen=saved.fallen;lost=saved.lost;transferred=saved.transferred
     for(const {handle,...item} of saved.coins)coins.push({...item,body:world.getRigidBody(handle)})
     if(!plate||coins.some(c=>!c.body)||coins.length+lost+fallen!==count+inserted)throw Error('盤面を復元できません')
   }else{
@@ -221,8 +237,8 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.co
     return {poses,feedingX:feed?.x,edge:travel(tick*dt),time:tick*dt,inserted,fallen,lost,transferred,tier,count:size}
   }
   function save(){
-    if(!tier||feed||tick%432!==0||dt!==STEP)throw Error('往復の終端で保存してください')
-    return {format:1,engine:R.version(),tick,inserted,fallen,lost,transferred,plate:plate.handle,
+    if(!tier||feed||tick%CYCLE_TICKS!==0||dt!==STEP)throw Error('往復の終端で保存してください')
+    return {format:2,engine:R.version(),tick,inserted,fallen,lost,transferred,plate:plate.handle,
       coins:coins.map(({body,...item})=>({...item,handle:body.handle})),bytes:world.takeSnapshot()}
   }
   function trace(){

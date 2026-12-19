@@ -209,6 +209,7 @@ export function display(canvas,invalidate=()=>{}) {
     }
     if(tier!==!!frame.tier){
       tier=!!frame.tier
+      if(!close&&!rolling)pitch=tier?.55:.8
       slots.visible=tier;deck.visible=!tier
       const face=tier?tierRamp:ramp
       trim.position.set(0,face.y,face.z)
@@ -256,7 +257,7 @@ export function display(canvas,invalidate=()=>{}) {
       camera.position.set(0,0,2.45/Math.min(1,camera.aspect)/zoom)
       camera.lookAt(0,0,0)
     }else{
-      const d=(rolling?Math.max(27,27/camera.aspect):close?Math.max(9,8/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
+      const d=(rolling?Math.max(27,27/camera.aspect):close?Math.max(9,8/camera.aspect):tier?Math.max(21,29/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
       const y=close?.12:.62,z=close?FRONT-1.45:0
       camera.position.set(d*Math.cos(pitch)*Math.sin(side),y+d*Math.sin(pitch),z+d*Math.cos(pitch)*Math.cos(side))
       camera.lookAt(0,y,z)
@@ -273,7 +274,7 @@ export function display(canvas,invalidate=()=>{}) {
   }
   function resetView(focus=false){
     close=focus&&!rolling&&!detail
-    side=close?-.29:0;pitch=rolling?1.14:close?.34:.8
+    side=close?-.29:0;pitch=rolling?1.14:close?.34:tier?.55:.8
     turn=0;tilt=1.14;zoom=1
   }
   new ResizeObserver(project).observe(canvas)

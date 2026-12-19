@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '../../apps/lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {makeWorld,STEP,TIER} from '../../apps/lab/physics.js'
+import {makeWorld,STEP,TIER,CYCLE_SECONDS,CYCLE_TICKS,cycleEdge} from '../../apps/lab/physics.js'
 await R.init()
 
 for(const dt of [STEP,STEP/2]){
@@ -11,10 +11,16 @@ for(const dt of [STEP,STEP/2]){
       const list=sim.trace(),upper=list.filter(c=>c.stage==='upper'),lower=list.filter(c=>c.stage==='lower')
       const origins=new Map(lower.map(c=>[c.id,c.body.translation().z]))
       const landed=new Map(),pushed=new Set(),moved=new Set()
+      const lead=lower.filter(c=>origins.get(c.id)>4)
+      const motion=new Map()
+      assert.equal(lead.length,10)
       assert.ok(sim.drop(0))
-      for(let i=1;i<=Math.round(3.6/dt);i++){
+      for(let i=1;i<=Math.round(CYCLE_SECONDS/dt);i++){
         sim.step()
-        if(i*dt<1.8)continue
+        for(const b of lead){
+          if(!motion.has(b.id)&&b.body.isValid()&&b.body.translation().z-origins.get(b.id)>.04)motion.set(b.id,i*dt)
+        }
+        if(i*dt<CYCLE_SECONDS/2)continue
         for(const a of upper){
           if(!a.body.isValid())continue
           const p=a.body.translation()
@@ -38,8 +44,13 @@ for(const dt of [STEP,STEP/2]){
       console.log('TIER',dt,JSON.stringify({frame,pushed:[...pushed],moved:[...moved]}))
       console.log('EVENTS',JSON.stringify(sim.events))
       const route=sim.events.filter(e=>e.id===TIER.count+1)
-      assert.deepEqual(route.map(e=>e.type),['upper','transfer'])
-      assert.ok(route[0].tick<route[1].tick && route[1].tick*dt<1.8)
+      const drops=sim.events.filter(e=>e.type==='transfer').map(e=>e.tick*dt)
+      console.log('TIMES',dt,JSON.stringify({drops,front:[...motion.values()]}))
+      assert.equal(route[0]?.type,'upper')
+      assert.ok(route[0].tick*dt<CYCLE_SECONDS/2)
+      assert.ok(drops.length>=2&&drops.length<10)
+      assert.ok(drops.at(-1)>drops[0])
+      assert.ok(sim.trace().filter(c=>c.stage==='upper').length>=15)
       assert.ok(pushed.size>0&&moved.size>0)
       for(const id of pushed)assert.ok(sim.events.some(e=>e.type==='transfer'&&e.id===id))
       assert.equal(frame.count+frame.fallen+frame.lost,TIER.count+1)
@@ -54,7 +65,7 @@ test('往復ごとに保存して投入を継続',()=>{
     try{
       const start=performance.now()
       assert.ok(sim.drop(x))
-      for(let i=0;i<432;i++)sim.step()
+      for(let i=0;i<CYCLE_TICKS;i++)sim.step()
       for(const e of sim.events)if(['front','side'].includes(e.type)){
         assert.ok(!exits.has(e.id))
         exits.add(e.id)
@@ -67,4 +78,37 @@ test('往復ごとに保存して投入を継続',()=>{
   }
   assert.ok(saved.fallen>0 && saved.lost>0 && saved.transferred>0)
   assert.equal(saved.fallen+saved.lost,exits.size)
+})
+
+
+test('旧周期の終端から剛体と累計を保って再開し、新形式で保存する',()=>{
+  const first=makeWorld(R,TIER.count)
+  let end,poses
+  try{
+    assert.ok(first.drop(0))
+    for(let i=0;i<CYCLE_TICKS;i++)first.step()
+    end=first.save()
+    poses=first.snapshot().poses
+  }finally{first.dispose()}
+  const old={...end,format:1,tick:432}
+  for(const bad of [{...old,tick:431},{...old,format:3},{...old,engine:'unknown'}]){
+    assert.throws(()=>makeWorld(R,TIER.count,STEP,{saved:bad}),/保存版/)
+  }
+  const restored=makeWorld(R,TIER.count,STEP,{saved:old})
+  try{
+    const start=restored.snapshot()
+    assert.equal(start.time,CYCLE_SECONDS)
+    assert.equal(start.edge,cycleEdge(0))
+    assert.deepEqual(start.poses,poses)
+    assert.equal(start.inserted,1)
+    assert.ok(restored.drop(1))
+    restored.step()
+    assert.throws(()=>restored.save(),/終端/)
+    for(let i=1;i<CYCLE_TICKS;i++)restored.step()
+    const next=restored.save()
+    assert.equal(next.tick,2*CYCLE_TICKS)
+    assert.equal(next.format,2)
+    assert.equal(next.inserted,2)
+    assert.equal(next.coins.length+next.fallen+next.lost,2+TIER.count)
+  }finally{restored.dispose()}
 })

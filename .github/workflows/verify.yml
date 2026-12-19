@@ -41,7 +41,6 @@ jobs:
         env:
           MEDAL_CHROME: 'chrome'
           MEDAL_SCREENSHOTS: '1'
-          MEDAL_REPLAY: ${{ github.event_name == 'pull_request' && '1' || '0' }}
       - run: npm run test:e2e
         env:
           MEDAL_CHROME: 'chrome'
