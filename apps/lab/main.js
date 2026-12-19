@@ -1,6 +1,6 @@
 import {stats} from './metrics.js'
 import {enable,clink,playDeck} from './sound.js'
-import {STEP,TIER} from './physics.js'
+import {STEP,isTier} from './physics.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('view')
@@ -27,7 +27,7 @@ function controls(){
   $('lip').hidden=wheel||inspect
   $('lip').setAttribute('aria-pressed',String(closeView))
   $('lip').textContent=closeView?'全体を表示':'手前を拡大'
-  $('tiers').hidden=preset()!==TIER.count
+  $('tiers').hidden=!isTier(preset())
   $('deck-options').hidden=wheel
   $('wheel-state').hidden=!wheel
   $('settings').textContent=wheel?'ボール抽選':'盤面設定'

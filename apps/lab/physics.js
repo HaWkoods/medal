@@ -22,7 +22,8 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 }
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
-export const TIER={count:90,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
+export const TIER={count:90,dense:144,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
+export const isTier=count=>count===TIER.count||count===TIER.dense
 export const CYCLE_SECONDS=4
 export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
 export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
@@ -33,7 +34,21 @@ function restoredTick(saved,engine){
     throw Error('盤面の保存版が異なります')
   return saved.tick/period*CYCLE_TICKS
 }
+// Fill the empty pairs between base discs, keeping the two front overhangs.
+const bridges=Array.from({length:50},(_,i)=>i).filter(i=>i%10!==9&&![6,13,28].includes(i))
 export function tierLayout(i){
+  if(i>=136){
+    const a=tierLayout([65,68,71,73,76,78,80,82][i-136])
+    return {x:a.x+.54,y:TIER.top+.165,z:a.z+.14}
+  }
+  if(i>=132){
+    const a=tierLayout([94,103,110,114][i-132])
+    return {x:a.x+.44,y:.275,z:a.z+.26}
+  }
+  if(i>=90){
+    const a=tierLayout(bridges[i-90])
+    return {x:a.x+.535+.009*Math.sin(7*i),y:bridges[i-90]>=40?.325:.164,z:a.z+.06+.005*Math.cos(5*i)}
+  }
   if(i>=85){
     // Leave openings between the front discs. The moving support and rear rows determine when they tip.
     const [x,z]=[[-4.17,-2.39],[-2.52,-2.18],[-.03,-2.28],[1.44,-2.42],[3.63,-2.09]][i-85]
@@ -57,16 +72,17 @@ function initialRotation(i){
   return i%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c}
 }
 // Draw the same opening layout without creating a second physics world.
-export function initialBoard(){
-  const poses=new Float32Array(TIER.count*7)
-  for(let i=0;i<TIER.count;i++){
+export function initialBoard(count=TIER.dense){
+  const poses=new Float32Array(count*7)
+  for(let i=0;i<count;i++){
     const p=tierLayout(i),q=initialRotation(i)
     poses.set([p.x,p.y,p.z,q.x,q.y,q.z,q.w],i*7)
   }
-  return {poses,tier:true,edge:cycleEdge(0),count:TIER.count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
+  return {poses,tier:true,edge:cycleEdge(0),count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
 }
 export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
+export const FEED_TICKS=Math.ceil(.17/STEP)
 const slope=Math.tan(RAIL.angle)
 const acceleration=2*(RAIL.speed*RAIL.seconds-RAIL.travel)/RAIL.seconds**2
 const pitch={x:Math.sin(RAIL.angle/2),y:0,z:0,w:Math.cos(RAIL.angle/2)}
@@ -94,8 +110,8 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=count===TIER.count?TIER.toe:TOE,saved=null}={}) {
-  const tier=count===TIER.count
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null}={}) {
+  const tier=isTier(count)
   const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
   const start=saved?restoredTick(saved,R.version()):0

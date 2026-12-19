@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page=browser.new_page(viewport={'width':1280,'height':800})
         page.goto('http://127.0.0.1:4396/lab/')
         expect(page.locator('#loading')).to_be_hidden(timeout=45000)
-        for count,quality in [(100,'low'),(90,'low'),(100,'fine')]:
+        for count,quality in [(100,'low'),(90,'low'),(144,'low'),(100,'fine')]:
             page.locator('#preset').select_option(str(count))
             expect(page.locator('#drop')).to_be_enabled(timeout=20000)
             page.locator('#quality').select_option(quality)

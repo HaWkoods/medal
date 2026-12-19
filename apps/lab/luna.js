@@ -8,7 +8,7 @@ const message=text=>{$('status').textContent=text}
 let state,scene,frame,raf,film,drag,sound=false,busy=false,refreshNeeded=false,failed=false
 
 function readFrame(wire){
-  if(!wire)return initialBoard()
+  if(!wire)return initialBoard(90)
   const bytes=Uint8Array.from(atob(wire.poses),c=>c.charCodeAt(0))
   return {...wire,poses:new Float32Array(bytes.buffer)}
 }
