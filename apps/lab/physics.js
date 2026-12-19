@@ -24,7 +24,7 @@ export function makeWorld(R,count,dt=STEP) {
   world.timestep=dt
   world.numSolverIterations=5
   world.maxCcdSubsteps=2
-  let tick=0,inserted=0,fallen=0,impact=0,cooldown=0
+  let tick=0,inserted=0,fallen=0,impact=0,cooldown=0,landingUntil=0
   const coins=[]
   function slab(x,y,z,w,h,d,moving=false) {
     const desc=moving?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed()
@@ -54,13 +54,20 @@ export function makeWorld(R,count,dt=STEP) {
     if(!Number.isFinite(x)||Math.abs(x)>LIMIT||coins.length>=CAP||tick<cooldown)return false
     add({x,y:2.1,z:-3.53},true)
     inserted++
+    landingUntil=tick+Math.ceil(.22/dt)
     cooldown=tick+Math.ceil(.17/dt)
     return true
   }
   function step() {
     ++tick
-    plate.setNextKinematicTranslation({x:0,y:TOP/2,z:edge(tick*dt)-2})
-    world.step()
+    // Resolve the fast descent of a newly inserted disc at up to 1/480 s.
+    const subdivisions=tick<=landingUntil?Math.max(1,Math.ceil(dt*480)):1
+    world.timestep=dt/subdivisions
+    for(let part=1;part<=subdivisions;part++){
+      const t=(tick-1+part/subdivisions)*dt
+      plate.setNextKinematicTranslation({x:0,y:TOP/2,z:edge(t)-2})
+      world.step()
+    }
     impact=0
     for(let i=coins.length-1;i>=0;i--){
       const item=coins[i], b=item.body
