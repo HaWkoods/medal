@@ -39,7 +39,7 @@ for(const dt of [STEP,STEP/2]){
       console.log('EVENTS',JSON.stringify(sim.events))
       assert.ok(pushed.size>0&&moved.size>0)
       for(const id of pushed)assert.ok(sim.events.some(e=>e.type==='transfer'&&e.id===id))
-      assert.equal(frame.count+frame.fallen+frame.lost,81)
+      assert.equal(frame.count+frame.fallen+frame.lost,TIER.count+1)
     }finally{sim.dispose()}
   })
 }
@@ -59,7 +59,7 @@ test('往復ごとに保存して投入を継続',()=>{
       saved=sim.save()
       const {poses,...f}=sim.snapshot()
       console.log('TURN',JSON.stringify(f),Math.round(performance.now()-start),saved.bytes.length,JSON.stringify(sim.events.slice(-5)))
-      assert.equal(f.count+exits.size,f.inserted+80)
+      assert.equal(f.count+exits.size,f.inserted+TIER.count)
     }finally{sim.dispose()}
   }
 })
