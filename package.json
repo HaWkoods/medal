@@ -2,9 +2,11 @@
   "name": "medal-park",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "engines": { "node": ">=24" },
   "scripts": {
+    "setup:lab": "npm ci --prefix apps/lab --ignore-scripts --no-audit",
+    "test:lab": "node --test tests/lab/*.test.js",
     "start": "node apps/api/server.ts --fixtures",
     "test": "node --test tests/*.test.ts",
     "test:e2e": "python tests/e2e/park.py"

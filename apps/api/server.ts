@@ -9,6 +9,16 @@ const files = new Map([
   ['/art.js','text/javascript'], ['/icons.js','text/javascript']
 ])
 
+// Keep the development lab separate from authenticated wallet operations.
+const lab = new Map<string,string>([
+  ['/lab/', 'index.html'], ['/lab/style.css','style.css'],
+  ...['main','render','materials','physics','worker','metrics','sound'].map(
+    name => ['/lab/'+name+'.js',name+'.js'] as [string,string]),
+  ['/lab/three.module.js','node_modules/three/build/three.module.js'],
+  ['/lab/three.core.js','node_modules/three/build/three.core.js'],
+  ['/lab/rapier.mjs','node_modules/@dimforge/rapier3d-compat/rapier.mjs']
+])
+
 export function server(file: string) {
   if (process.env.NODE_ENV === 'production') throw Error('試験用筐体は開発環境専用です')
   const store = openStore(file)
@@ -25,6 +35,16 @@ export function server(file: string) {
     if (!host || !['127.0.0.1:'+req.socket.localPort,'localhost:'+req.socket.localPort].includes(host))
       return reply(403,{error:'host'})
     try {
+      if (req.method === 'GET' && lab.has(url)) {
+        const file = lab.get(url)!
+        res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        const mime = file.endsWith('.css') ? 'text/css' : file.endsWith('.html') ? 'text/html' : 'text/javascript'
+        try {
+          const data=readFileSync(new URL('../lab/'+file, import.meta.url))
+          res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'})
+          return res.end(data)
+        } catch { return reply(404,{error:'lab_not_installed'}) }
+      }
       if (req.method === 'GET' && files.has(url)) {
         const data = readFileSync(new URL('../web'+(url==='/' ? '/index.html' : url), import.meta.url))
         res.writeHead(200,{'Content-Type':files.get(url)+'; charset=utf-8'})

@@ -6,6 +6,19 @@ on:
 permissions:
   contents: read
 jobs:
+  physics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run setup:lab
+      - run: npm run test:lab
+      - run: node tests/lab/bench.js
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -17,8 +30,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm test
-      - run: npm install --prefix apps/lab --ignore-scripts --no-audit
-      - run: cat apps/lab/package-lock.json && ls apps/lab/node_modules/@dimforge/rapier3d-compat
+      - run: npm run setup:lab
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
