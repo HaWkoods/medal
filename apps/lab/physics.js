@@ -22,13 +22,29 @@ export function lip(rise=RISE,run=RUN,toe=TOE){
 }
 export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
+export const TIER={count:80,top:.96,block:-5.17,slotX:5.12,slotBack:.08,slotFront:3.66,railZ:-3.01}
+export const cycleEdge=t=>edge(t+1.8)
+export function tierLayout(i){
+  if(i>=60){
+    const j=i-60
+    return {x:(j%10-4.5)*1.09+(j<10?-.15:.15),y:TIER.top+.055,z:j<10?-4.51:-3.45}
+  }
+  if(i>=50){
+    const j=[1,6,13,18,22,26,30,35,42,47][i-50]
+    const p=tierLayout(j)
+    return {...p,x:p.x+.535,y:.16,z:p.z+.06}
+  }
+  const row=Math.floor(i/10)
+  return {x:(i%10-4.5)*1.07+(row%2?.245:-.245)+.019*Math.sin(i*4.2),y:.054,z:-.49+row+.02*Math.cos(i*7.8)}
+}
+export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
 const slope=Math.tan(RAIL.angle)
 const acceleration=2*(RAIL.speed*RAIL.seconds-RAIL.travel)/RAIL.seconds**2
 const pitch={x:Math.sin(RAIL.angle/2),y:0,z:0,w:Math.cos(RAIL.angle/2)}
-function guided(x,remaining){
+function guided(x,remaining,tier){
   const back=remaining*(RAIL.speed-.5*acceleration*remaining)
-  return {x,y:RAIL.y+slope*back,z:RAIL.z-back}
+  return {x,y:RAIL.y+slope*back,z:(tier?TIER.railZ:RAIL.z)-back}
 }
 
 // The standard deck has staggered rows with twelve coins bridging pairs.
@@ -50,13 +66,18 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
-  if(![1,100,500,1000].includes(count))throw Error('unsupported preset')
-  const world=new R.World({x:0,y:-G,z:0})
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE,saved=null}={}) {
+  const tier=count===TIER.count
+  const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
+  if(saved&&(!tier||saved.format!==1||saved.engine!==R.version()))throw Error('盤面の保存版が異なります')
+  if(!tier&&![1,100,500,1000].includes(count))throw Error('unsupported preset')
+  const world=saved?R.World.restoreSnapshot(saved.bytes):new R.World({x:0,y:-G,z:0})
   world.timestep=dt
   world.numSolverIterations=5
   world.maxCcdSubsteps=2
   let tick=0,inserted=0,fallen=0,cooldown=0,landingUntil=0,feed=null
+  let lost=0,transferred=0,plate
+  const events=[]
   const contact={impact:0,edge:0,slide:0}
   const coins=[]
   function slab(x,y,z,w,h,d,moving=false) {
@@ -65,16 +86,27 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
     world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce),body)
     return body
   }
-  slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
-  if(rise){
-    const {angle,y,z,thickness,length}=lip(rise,run,toe)
-    const ramp=slab(0,y,z,WIDTH,thickness,length)
-    ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
+  if(saved){
+    plate=world.getRigidBody(saved.plate)
+    tick=saved.tick;inserted=saved.inserted;fallen=saved.fallen;lost=saved.lost;transferred=saved.transferred
+    for(const {handle,...item} of saved.coins)coins.push({...item,body:world.getRigidBody(handle)})
+    if(!plate||coins.some(c=>!c.body)||coins.length+lost+fallen!==count+inserted)throw Error('盤面を復元できません')
+  }else{
+    if(tier){
+      const {slotX,slotBack,slotFront}=TIER
+      for(const [a,b,w] of [[BACK,slotBack,WIDTH],[slotBack,slotFront,2*slotX],[slotFront,FRONT,WIDTH]])
+        slab(0,-.35,(a+b)/2,w,.7,b-a)
+    }else slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
+    if(rise){
+      const {angle,y,z,thickness,length}=lip(rise,run,toe)
+      const ramp=slab(0,y,z,WIDTH,thickness,length)
+      ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
+    }
+    for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)
+    slab(0,1,BACK-.1,WIDTH,4,.2)
+    plate=slab(0,top/2,travel(0)-2,WIDTH-.02,top,4,true)
+    slab(0,top+.52,block-.15,WIDTH,1,.3)
   }
-  for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)
-  slab(0,1,BACK-.1,WIDTH,4,.2)
-  const plate=slab(0,TOP/2,edge(0)-2,WIDTH-.02,TOP,4,true)
-  slab(0,TOP+.52,BLOCK-.15,WIDTH,1,.3)
   function add(pos,launch=false) {
     const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z)
       .setLinearDamping(.17).setAngularDamping(2.8).setCcdEnabled(launch))
@@ -83,7 +115,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
       .setContactSkin(.005).setMass(settings.mass)
       .setFriction(settings.friction).setRestitution(settings.bounce)
     world.createCollider(shape,body)
-    if(!launch && count===100){
+    if(!launch && (count===100||tier)){
       // A fixed pose per token keeps the engraving attached as neighbours fall.
       const half=coins.length*1.2,s=Math.sin(half),c=Math.cos(half)
       body.setRotation(coins.length%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c},true)
@@ -93,9 +125,10 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
       body.setLinvel({x:0,y:-slope*RAIL.speed,z:RAIL.speed},true)
       body.setAngvel({x:.8,y:1.1,z:.2},true)
     }
-    coins.push({body,vx:0,vy:0,vz:launch?RAIL.speed:0})
+    coins.push({body,id:launch?count+inserted:coins.length+1,
+      stage:launch?'air':tier&&pos.y>top?'upper':'lower',vx:0,vy:0,vz:launch?RAIL.speed:0})
   }
-  for(let i=0;i<count;i++)add(count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
+  if(!saved)for(let i=0;i<count;i++)add(tier?tierLayout(i):count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
   function drop(x) {
     if(!Number.isFinite(x)||Math.abs(x)>LIMIT||feed||coins.length>=CAP||tick<cooldown)return false
     feed={x,exit:tick+Math.round(RAIL.seconds/dt)}
@@ -105,31 +138,48 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
   }
   function step() {
     if(feed && tick>=feed.exit){
-      add(guided(feed.x,0),true)
+      add(guided(feed.x,0,tier),true)
       feed=null
-      landingUntil=tick+Math.ceil(.22/dt)
+      landingUntil=tick+Math.ceil((tier?.145:.22)/dt)
     }
     ++tick
     // Resolve the fast descent of a newly inserted disc at up to 1/480 s.
-    const subdivisions=tick<=landingUntil?Math.max(1,Math.ceil(dt*480)):1
+    const subdivisions=tick<=landingUntil&&(!tier||landingUntil-tick<.11/dt)?Math.max(1,Math.ceil(dt*480)):1
     world.timestep=dt/subdivisions
     for(let part=1;part<=subdivisions;part++){
       const t=(tick-1+part/subdivisions)*dt
-      plate.setNextKinematicTranslation({x:0,y:TOP/2,z:edge(t)-2})
+      plate.setNextKinematicTranslation({x:0,y:top/2,z:travel(t)-2})
       world.step()
     }
     contact.impact=contact.edge=contact.slide=0
-    const front=edge(tick*dt),belt=plate.linvel().z
+    const front=travel(tick*dt),belt=plate.linvel().z
     for(let i=coins.length-1;i>=0;i--){
       const item=coins[i], b=item.body
       if(b.isSleeping())continue
       const {x,y,z}=b.translation(),v=b.linvel(),q=b.rotation(),w=b.angvel()
       if(!Number.isFinite(x+y+z+v.x+v.y+v.z+w.x+w.y+w.z+q.x+q.y+q.z+q.w))throw Error('物理演算で非有限値を検出')
-      if(y<-.15 && z<FRONT-.5)throw Error('盤面の貫通を検出 '+JSON.stringify({x,y,z,tick}))
-      if(y< -1.4 && z>=FRONT-.5) {
+      if(tier){
+        if(item.stage==='air'&&z<front&&y>=top-.03&&y<top+.28&&Math.abs(v.y)<3){
+          item.stage='upper'
+          events.push({type:'upper',id:item.id,tick})
+        }
+        if(item.stage!=='lower'&&y<top*.47&&z>front){
+          if(item.stage==='upper'){
+            transferred++
+            events.push({type:'transfer',id:item.id,tick})
+          }
+          item.stage='lower'
+        }
+      }
+      if(y<-.15 && z<FRONT-.5 && !(tier&&Math.abs(x)>TIER.slotX-.5&&z>TIER.slotBack-.5&&z<TIER.slotFront+.5))
+        throw Error('盤面の貫通を検出 '+JSON.stringify({x,y,z,tick}))
+      if(y< -1.4){
+        const side=z<FRONT-.5
+        if(tier)events.push({type:side?'side':'front',id:item.id,tick})
         world.removeRigidBody(b)
         coins.splice(i,1)
-        ++fallen
+        if(side)lost++
+        else fallen++
         continue
       }
       if(item.vy< -3 && v.y>item.vy+3)contact.impact=Math.max(contact.impact,v.y-item.vy)
@@ -141,7 +191,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
       }
       item.vx=v.x;item.vy=v.y;item.vz=v.z
     }
-    if(count+inserted!==coins.length+Number(!!feed)+fallen)throw Error('枚数が一致しません')
+    if(count+inserted!==coins.length+Number(!!feed)+fallen+lost)throw Error('枚数が一致しません')
     return contact.impact
   }
   function snapshot() {
@@ -152,10 +202,18 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=TOE}={}) {
       poses.set([p.x,p.y,p.z,q.x,q.y,q.z,q.w],i*7)
     })
     if(feed){
-      const p=guided(feed.x,(feed.exit-tick)*dt)
+      const p=guided(feed.x,(feed.exit-tick)*dt,tier)
       poses.set([p.x,p.y,p.z,pitch.x,0,0,pitch.w],coins.length*7)
     }
-    return {poses,feedingX:feed?.x,edge:edge(tick*dt),time:tick*dt,inserted,fallen,count:size}
+    return {poses,feedingX:feed?.x,edge:travel(tick*dt),time:tick*dt,inserted,fallen,lost,transferred,tier,count:size}
   }
-  return {world,step,drop,snapshot,contact,dispose:()=>world.free()}
+  function save(){
+    if(!tier||feed||tick%432!==0||dt!==STEP)throw Error('往復の終端で保存してください')
+    return {format:1,engine:R.version(),tick,inserted,fallen,lost,transferred,plate:plate.handle,
+      coins:coins.map(({body,...item})=>({...item,handle:body.handle})),bytes:world.takeSnapshot()}
+  }
+  function trace(){
+    return coins.map(c=>({id:c.id,stage:c.stage,body:c.body}))
+  }
+  return {world,step,drop,snapshot,contact,events,save,trace,dispose:()=>world.free()}
 }
