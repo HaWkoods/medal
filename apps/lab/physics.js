@@ -24,9 +24,12 @@ export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckB
 // A driven guide holds the coin until its centre reaches the lip.
 export const TIER={count:90,dense:144,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
 export const isTier=count=>count===TIER.count||count===TIER.dense
+export const DENSE_OFFSET=.34
 export const CYCLE_SECONDS=4
 export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
 export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
+// The dense machine has a longer forward reach. Keep the same retracted limit and duration.
+const denseEdge=(t,offset)=>cycleEdge(t)+offset*(1+Math.cos(2*Math.PI*t/CYCLE_SECONDS))/2
 function restoredTick(saved,engine){
   // Both drive profiles meet at the same forward limit. Preserve the bodies and elapsed cycles.
   const period=saved.format===1?432:saved.format===2?CYCLE_TICKS:0
@@ -68,6 +71,14 @@ export function tierLayout(i){
   const row=Math.floor(i/10)
   return {x:(i%10-4.5)*1.065+(row%2?.26:-.26)+.008*Math.sin(i*4.2),y:row===5?.214:.054,z:-.108+row*.893+.003*Math.cos(i*7.8)}
 }
+export function opening(i,offset){
+  const p=tierLayout(i)
+  if(p.y<TIER.top){
+    p.z+=offset
+    if(i===63||i===64)p.z-=offset*.88
+  }
+  return p
+}
 function initialRotation(i){
   const half=i*1.2,s=Math.sin(half),c=Math.cos(half)
   return i%5===2?{x:c,y:0,z:-s,w:0}:{x:0,y:s,z:0,w:c}
@@ -76,10 +87,10 @@ function initialRotation(i){
 export function initialBoard(count=TIER.dense){
   const poses=new Float32Array(count*7)
   for(let i=0;i<count;i++){
-    const p=tierLayout(i),q=initialRotation(i)
+    const p=opening(i,count===TIER.dense?DENSE_OFFSET:0),q=initialRotation(i)
     poses.set([p.x,p.y,p.z,q.x,q.y,q.z,q.w],i*7)
   }
-  return {poses,tier:true,edge:cycleEdge(0),count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
+  return {poses,tier:true,edge:count===TIER.dense?denseEdge(0,DENSE_OFFSET):cycleEdge(0),count,time:0,inserted:0,fallen:0,lost:0,transferred:0}
 }
 export const sideGap=(x,z)=>Math.abs(x)>TIER.slotX && z>TIER.slotBack && z<TIER.slotFront
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
@@ -111,10 +122,10 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0}={}) {
   const tier=isTier(count)
   const halfDepth=tier?2.5:2
-  const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=tier?cycleEdge:edge
+  const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=offset?t=>denseEdge(t,offset):tier?cycleEdge:edge
   const start=saved?restoredTick(saved,R.version()):0
   if(saved&&(!tier||dt!==STEP))throw Error('盤面の保存条件が異なります')
   if(!tier&&![1,100,500,1000].includes(count))throw Error('unsupported preset')
@@ -174,7 +185,7 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
     coins.push({body,id:launch?count+inserted:coins.length+1,
       stage:launch?'air':tier&&pos.y>top?'upper':'lower',vx:0,vy:0,vz:launch?RAIL.speed:0})
   }
-  if(!saved)for(let i=0;i<count;i++)add(tier?tierLayout(i):count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
+  if(!saved)for(let i=0;i<count;i++)add(tier?opening(i,offset):count===1?{x:0,y:2,z:0}:count===100?layout(i):initial(i))
   function drop(x) {
     if(!Number.isFinite(x)||Math.abs(x)>LIMIT||feed||coins.length>=CAP||tick<cooldown)return false
     feed={x,exit:tick+Math.round(RAIL.seconds/dt)}

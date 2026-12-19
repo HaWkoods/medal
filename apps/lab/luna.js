@@ -1,162 +1,240 @@
-import {initialBoard} from './physics.js'
+import {initialBoard,TIER,CAP} from './physics.js'
 import {enable,playDeck} from './sound.js'
+import {bindDrop} from './input.js'
 
 const $=id=>document.getElementById(id)
-const canvas=$('view'),aim=$('aim'),pendingKey='luna-turn'
+const canvas=$('view'),aim=$('aim'),pendingKey='luna-turn',selector=$('board-type')
 const channel='BroadcastChannel' in window?new BroadcastChannel('medal'):null
 const message=text=>{$('status').textContent=text}
-let state,scene,frame,raf,film,drag,sound=false,busy=false,refreshNeeded=false,failed=false
+let state,scene,frame,raf,turn,drag,sound=false,busy=false,refreshNeeded=false,failed=false
+const pending=()=>JSON.parse(sessionStorage.getItem(pendingKey)||'null')
+selector.value=String(pending()?.rules??(localStorage.lunaBoard==='1'?1:2))
 
 function readFrame(wire){
-  if(!wire)return initialBoard(90)
-  const bytes=Uint8Array.from(atob(wire.poses),c=>c.charCodeAt(0))
-  return {...wire,poses:new Float32Array(bytes.buffer)}
+  if(!wire)return initialBoard(state.rules===2?TIER.dense:TIER.count)
+  const raw=atob(wire.packed??wire.poses)
+  const bytes=new Uint8Array(raw.length)
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+  if(!wire.packed)return {...wire,poses:new Float32Array(bytes.buffer)}
+  const ints=new Int16Array(bytes.buffer),poses=new Float32Array(ints.length)
+  for(let i=0;i<ints.length;i++)poses[i]=ints[i]/(i%7<3?1024:32767)
+  return {...wire,poses}
 }
 function controls(){
-  const locked=failed||busy||!state||!!film||!!sessionStorage[pendingKey]
-  $('drop').disabled=locked||state.active||state.balance<1
-  $('drop').textContent=film?'再生中':busy&&sessionStorage[pendingKey]?'計算中…':'1枚投入'
-  for(const id of ['left','right','aim'])$(id).disabled=locked
-  $('replay').hidden=!film
-  $('pause').textContent=film?.paused?'再開':'一時停止'
+  const locked=failed||busy||!state||turn?.paused||turn?.skip||(!turn&&!!pending())
+  const reserved=turn?.lanes.length??0
+  $('drop').disabled=locked||state.active||state.balance<=reserved||frame?.count>=CAP
+  selector.disabled=!!turn||busy||failed||!!pending()
+  for(const id of ['left','right','aim'])$(id).disabled=!!locked
+  $('replay').hidden=!turn
+  $('pause').textContent=turn?.paused?'再開':'表示を一時停止'
+  $('pause').disabled=$('skip').disabled=!!turn?.skip
+  const waiting=reserved-(turn?.spent??0)
+  $('pending').hidden=waiting<=0
+  $('waiting').textContent=String(waiting)
+  if(state)$('balance').textContent=(state.balance-reserved).toLocaleString('ja-JP')
 }
-function result(transfer,side,prize){
+function result(spent,transfer,side,prize){
+  $('spent').textContent=spent
   $('transferred').textContent=transfer
   $('lost').textContent=side
   $('fallen').textContent=prize
 }
 function show(next){
+  if(sound&&turn&&next.peak!=null)playDeck(next,Math.max(0,next.fallen-frame.fallen))
   frame=next
   $('count').textContent=frame.count
-  invalidate()
-}
-// No timer or animation loop runs between turns.
-function invalidate(){
-  if(!raf&&!failed)raf=requestAnimationFrame(draw)
-}
-function draw(t){
-  raf=0
-  if(!scene||!frame||failed)return
-  if(film&&!film.paused){
-    film.start??=t
-    film.elapsed=t-film.start
-    const i=Math.floor(film.elapsed/25)
-    const {frames,before}=film
-    if(i>=frames.length)return finish()
-    if(i!==film.index){
-      const next=readFrame(frames[i])
-      if(sound)playDeck(next,next.fallen-frame.fallen)
-      frame=next
-      $('count').textContent=frame.count
-      if(film.index<frames.length/2&&i>=frames.length/2)message('押し板が前進し、下段のメダルを押しています。')
-      film.index=i
-      result(frame.transferred-before.transferred,frame.lost-before.lost,frame.fallen-before.fallen)
-    }else if(!film.repaint)return invalidate()
-    film.repaint=false
-    invalidate()
-  }
-  scene.update(frame,Number(aim.value)/20)
-  scene.render(0)
-}
-function repaint(){
-  if(film)film.repaint=true
-  invalidate()
-}
-function finish(){
-  const {receipt}=film
-  film=null
-  show(readFrame(state.frame))
-  result(receipt.transfer,receipt.side,receipt.prize)
-  $('balance').textContent=state.balance.toLocaleString('ja-JP')
-  const delta=receipt.prize-1
-  message('投入 1枚 ／ 払出 '+receipt.prize+'枚 ／ 差引 '+(delta>0?'+':'')+delta+'枚'+
-    (state.balance===0?'　バンクで無料補充できます。':''))
-  controls()
-  if(refreshNeeded)void sync()
-}
-$('skip').onclick=finish
-$('pause').onclick=()=>{
-  if(!film)return
-  film.paused=!film.paused
-  if(!film.paused)film.start=performance.now()-film.elapsed
-  controls()
   repaint()
 }
-async function post(op,body={}){
-  const response=await fetch('/api/luna/'+op,{method:'POST',headers:{'Content-Type':'application/json'},
+function repaint(){
+  if(!raf&&!failed)raf=requestAnimationFrame(()=>{
+    raf=0
+    if(!scene||!frame||failed)return
+    scene.update(frame,Number(aim.value)/20)
+    scene.render(0)
+  })
+}
+async function post(op,body={},stream=false){
+  const response=await fetch('/api/luna/'+op,{method:'POST',headers:{'Content-Type':'application/json',
+    Accept:stream?'application/x-ndjson':'application/json'},
     body:JSON.stringify(body),signal:AbortSignal.timeout(35000)})
+  if(response.ok&&stream)return response.body.pipeThrough(new TextDecoderStream()).getReader()
   const data=await response.json()
   if(!response.ok)throw Object.assign(new Error(data.error),{code:response.status})
   return data
 }
 function restore(next,note){
-  const changed=!state||state.round!==next.round
-  const updated=changed||state.version!==next.version
+  const changed=!state||state.rules!==next.rules||state.round!==next.round
   state=next
   if(changed){
     show(readFrame(state.frame))
-    result('–','–','–')
+    result(0,'–','–','–')
   }
   $('loading').hidden=true
-  $('balance').textContent=state.balance.toLocaleString('ja-JP')
   if(state.active)message('広場で進行中のゲームを終えると投入できます。')
   else if(!state.balance)message('バンクで無料補充できます。')
   else if(note)message(note)
-  else if(updated)message(state.frame?'保存した盤面から再開します。':'投入位置を選んでください。')
+  else if(changed)message(state.frame?'保存した盤面から再開します。':'投入位置を選んでください。')
 }
-async function sync(drop=false){
+async function sync(){
   if(!scene||failed)return
-  if(busy||film){refreshNeeded=true;return}
+  if(busy||turn){refreshNeeded=true;return}
   busy=true;refreshNeeded=false
+  controls()
   try{
-    if(drop&&!sessionStorage[pendingKey]){
-      sessionStorage[pendingKey]=JSON.stringify({id:crypto.randomUUID(),lane:Number(aim.value),version:state.version,rules:1})
-    }
-    const pending=JSON.parse(sessionStorage[pendingKey]||'null')
-    controls()
-    const messageOnRetry=$('retry').hidden?'':'接続を確認しました。'
+    const command=pending()
+    const open=()=>post('state',{rules:Number(selector.value)})
+    const current=await (navigator.locks?navigator.locks.request('medal-session',open):open())
+    // A page reload only reconciles the original ID. Never resend queued extra clicks on recovery.
+    if(command){
+      const saved=await post('play',command)
+      sessionStorage.removeItem(pendingKey)
+      restore(saved.state,'確定した投入を確認しました。未送信の操作は取り消しました。')
+      const r=saved.receipt
+      if(r.round===state.round)result(r.stake??1,r.transfer,r.side,r.prize)
+      channel?.postMessage('updated')
+    }else restore(current)
     $('retry').hidden=true
-    let note=messageOnRetry
-    if(pending){
-      message('押し出しを計算しています…')
-      try{
-        const {receipt,state:next,frames}=await post('play',pending)
-        sessionStorage.removeItem(pendingKey)
-        channel?.postMessage('updated')
-        if(!frames.length||!state){
-          restore(next,'処理済みの投入を確認しました。')
-          if(receipt.round===next.round)result(receipt.transfer,receipt.side,receipt.prize)
-        }else{
-          film={receipt,frames,before:frame,index:-1,elapsed:0,paused:false}
-          state=next
-          result(0,0,0)
-          $('balance').textContent='…'
-          message('上段が後退しています。')
-          if(localStorage.motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches)finish()
-          else invalidate()
-        }
-        return
-      }catch(err){
-        if(![400,401,409].includes(err.code)||err.message==='working')throw err
-        sessionStorage.removeItem(pendingKey)
-        note=err.message==='stale'?'別の画面で更新されたため、最新の盤面を表示しました。':'投入できませんでした。口座を確認してください。'
-      }
-    }
-    const open=()=>post('state')
-    restore(await (navigator.locks?navigator.locks.request('medal-session',open):open()),note)
-  }catch(err){
-    $('retry').hidden=false
-    if(!frame)$('loading').textContent='盤面の読み込みを再試行してください。'
-    message(err.message==='working'?'計算中です。少し待って再確認してください。':
-      '接続または計算の結果を確認できません。「再確認する」で同じ操作を確認します。')
-  }finally{
+  }catch(err){handleError(err)}
+  finally{
     busy=false
     controls()
-    if(refreshNeeded&&!film)void sync()
+    if(refreshNeeded&&!pending())void sync()
   }
 }
+function handleError(err){
+  stopHold()
+  if([400,401,409].includes(err.code)&&err.message!=='working'){
+    sessionStorage.removeItem(pendingKey)
+    refreshNeeded=true
+  }
+  state=null
+  $('retry').hidden=false
+  $('loading').hidden=true
+  message(err.message==='working'?'計算中です。少し待って再確認してください。':
+    err.message==='stale'?'別の画面で更新されたため、盤面を読み直します。':
+    '投入結果を確認できません。「再確認する」で口座と盤面を確認できます。')
+}
+async function sendInputs(t){
+  if(!t.ready||t.sending||turn!==t)return
+  t.sending=true
+  try{
+    while(turn===t&&t.sent<t.lanes.length){
+      const index=t.sent
+      await post('feed',{id:t.id,index,lane:t.lanes[index]})
+      t.sent++
+    }
+    if(turn===t&&t.skip)await post('feed',{id:t.id,skip:true})
+  }catch(err){
+    // A late click belongs to the next stroke. Only the receipt determines how many were used.
+    if(turn===t&&err.message!=='ended')message('未投入分は精算後に確認します。')
+  }finally{t.sending=false}
+}
+function present(t){
+  if(turn!==t||t.paused)return
+  if(t.done)return finish(t)
+  if(!t.latest||t.skip)return
+  const next=readFrame(t.latest)
+  t.latest=null
+  show(next)
+  result(t.spent,next.transferred-t.before.transferred,next.lost-t.before.lost,next.fallen-t.before.fallen)
+  controls()
+}
+async function play(lanes){
+  const command={id:crypto.randomUUID(),lane:lanes[0],version:state.version,rules:state.rules}
+  const t=turn={id:command.id,lanes,sent:1,spent:0,before:frame,paused:false,skip:false}
+  sessionStorage[pendingKey]=JSON.stringify(command)
+  result(0,0,0,0)
+  controls()
+  message('往復中も位置を変えて追加できます。')
+  try{
+    const reader=await post('play',command,true)
+    let buffer=''
+    for(;;){
+      const {value,done}=await reader.read()
+      if(done)break
+      buffer+=value
+      let end
+      while((end=buffer.indexOf('\n'))!==-1){
+        const packet=JSON.parse(buffer.slice(0,end))
+        buffer=buffer.slice(end+1)
+        if(packet.error)throw Object.assign(new Error(packet.error),{code:packet.error==='server'?500:409})
+        if(packet.ready){
+          t.ready=true
+          void sendInputs(t)
+        }else if(packet.frame){
+          t.spent=packet.frame.inserted-t.before.inserted
+          t.latest=packet.frame
+          if(!t.paint&&!t.paused&&!t.skip){
+            t.paint=requestAnimationFrame(()=>{t.paint=0;present(t)})
+          }
+        }else if(packet.receipt){
+          sessionStorage.removeItem(pendingKey)
+          channel?.postMessage('updated')
+          t.done=packet
+          t.ready=false
+          present(t)
+          return
+        }
+      }
+    }
+    throw Error('incomplete')
+  }catch(err){
+    if(turn!==t)return
+    turn=null
+    show(t.before)
+    handleError(err)
+    controls()
+    if(refreshNeeded)void sync()
+  }
+}
+function finish(t){
+  const {receipt:r,state:next}=t.done
+  turn=null
+  state=next
+  show(readFrame(state.frame))
+  result(r.stake,r.transfer,r.side,r.prize)
+  const delta=r.prize-r.stake
+  message('投入 '+r.stake+'枚 ／ 払出 '+r.prize+'枚 ／ 差引 '+(delta>0?'+':'')+delta+'枚'+
+    (state.balance===0?'　バンクで無料補充できます。':''))
+  controls()
+  const left=t.lanes.slice(r.stake)
+  if(left.length&&frame.count<CAP&&!document.hidden&&!failed)return void play(left)
+  if(left.length)message('未投入の'+left.length+'枚は取り消しました。')
+  if(refreshNeeded)void sync()
+}
+function drop(repeating){
+  if($('drop').disabled||!state)return
+  const lane=Number(aim.value)
+  if(!turn)return void play([lane])
+  if(repeating&&turn.lanes.length-turn.spent>=2)return
+  turn.lanes.push(lane)
+  controls()
+  void sendInputs(turn)
+}
+const stopHold=bindDrop($('drop'),drop,()=>!turn?.paused&&!turn?.skip)
+$('pause').onclick=()=>{
+  if(!turn)return
+  stopHold()
+  turn.paused=!turn.paused
+  if(!turn.paused)present(turn)
+  controls()
+}
+$('skip').onclick=()=>{
+  if(!turn)return
+  stopHold()
+  turn.skip=true
+  turn.paused=false
+  void sendInputs(turn)
+  present(turn)
+  controls()
+}
+selector.onchange=()=>{
+  stopHold()
+  localStorage.lunaBoard=selector.value
+  void sync()
+}
 $('retry').onclick=()=>sync()
-$('drop').onclick=()=>sync(true)
 $('left').onclick=()=>{aim.stepDown(9);repaint()}
 $('right').onclick=()=>{aim.stepUp(9);repaint()}
 aim.oninput=repaint

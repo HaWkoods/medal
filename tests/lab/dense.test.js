@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '../../apps/lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {TIER,tierLayout,HEIGHT,STEP,CYCLE_TICKS,FEED_TICKS,makeWorld,initialBoard} from '../../apps/lab/physics.js'
+import {TIER,opening,DENSE_OFFSET,HEIGHT,STEP,CYCLE_TICKS,FEED_TICKS,makeWorld,initialBoard} from '../../apps/lab/physics.js'
 import {stats} from '../../apps/lab/metrics.js'
 await R.init()
 test('144枚すべてが実体を持ち初期配置に交差がない',()=>{
   const start=initialBoard()
   assert.equal(start.count,144)
-  const discs=Array.from({length:start.count},(_,i)=>tierLayout(i))
+  const discs=Array.from({length:start.count},(_,i)=>opening(i,DENSE_OFFSET))
   assert.equal(discs.filter(p=>p.y>TIER.top).length,33)
   for(const [i,a] of discs.entries()){
     assert.ok(Number.isFinite(a.x+a.y+a.z))
@@ -77,12 +77,10 @@ test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
   }
 })
 
-for(const [rise,run] of [[.16,.42],[.11,.5],[.08,.56],[.05,.68],[.025,.82]]){
-  test('密集盤面の斜面比較 '+rise,()=>{
-    const sim=makeWorld(R,TIER.dense,STEP,{rise,run,toe:.002})
+for(const offset of [.22,.3,.34,.38,.44]){
+  test('密集盤面の前進幅比較 '+offset,()=>{
+    const sim=makeWorld(R,TIER.dense,STEP,{offset})
     try{
-      const trace=sim.trace().slice(0,60)
-      const rows=()=>Array.from({length:6},(_,j)=>trace.slice(j*10,j*10+10).filter(c=>c.body.isValid()).map(c=>+c.body.translation().z.toFixed(2)))
       for(let k=0;k<4;k++){
         for(let i=0;i<CYCLE_TICKS;i++){
           if(i===0)sim.drop(0)
@@ -90,7 +88,7 @@ for(const [rise,run] of [[.16,.42],[.11,.5],[.08,.56],[.05,.68],[.025,.82]]){
           sim.step()
         }
         const {poses,...f}=sim.snapshot()
-        console.log('RAMP',rise,k,JSON.stringify([f,k===0?rows():rows()[5]]))
+        console.log('REACH',offset,k,JSON.stringify([f,sim.events.filter(e=>e.type==='front').map(e=>e.tick)]))
       }
     }finally{sim.dispose()}
   })
