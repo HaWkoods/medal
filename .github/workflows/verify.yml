@@ -51,3 +51,21 @@ jobs:
           name: screenshots
           path: screenshots
           retention-days: 3
+  load:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run setup:lab
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - run: python tests/e2e/load.py
+        env:
+          MEDAL_CHROME: 'chrome'
