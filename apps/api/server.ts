@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { openStore, Rejected } from '../../packages/ledger/store.ts'
 
 const files = new Map([
+  ['/prism/', 'text/html'], ['/prism/style.css','text/css'], ['/prism/bay.svg','image/svg+xml'],
+  ...['app','game','physics','wheel','sound'].map(name=>['/prism/'+name+'.js','text/javascript'] as [string,string]),
   ['/', 'text/html'], ['/style.css','text/css'], ['/app.js','text/javascript'],
   ['/art.js','text/javascript'], ['/icons.js','text/javascript']
 ])
@@ -48,11 +50,11 @@ export function server(file: string) {
         } catch { return reply(404,{error:'lab_not_installed'}) }
       }
       if (req.method === 'GET' && files.has(url)) {
-        const data = readFileSync(new URL('../web'+(url==='/' ? '/index.html' : url), import.meta.url))
+        const data = readFileSync(new URL('../web'+(url.endsWith('/') ? url+'index.html' : url), import.meta.url))
         res.writeHead(200,{'Content-Type':files.get(url)+'; charset=utf-8'})
         return res.end(data)
       }
-      if (req.method !== 'POST' || !['/api/session','/api/state','/api/command','/api/luna/state','/api/luna/play','/api/luna/feed'].includes(url))
+      if (req.method !== 'POST' || !['/api/session','/api/state','/api/prism/receipt','/api/command','/api/luna/state','/api/luna/play','/api/luna/feed'].includes(url))
         return reply(404,{error:'missing'})
       if (req.headers.origin !== 'http://'+host || req.headers['content-type'] !== 'application/json')
         return reply(403,{error:'origin'})
@@ -66,11 +68,15 @@ export function server(file: string) {
         store.create(owner)
         res.setHeader('Set-Cookie','medal='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000')
       }
-      if (url !== '/api/command' && !url.startsWith('/api/luna/')) return reply(200,store.snapshot(owner))
+      if (url !== '/api/command' && url !== '/api/prism/receipt' && !url.startsWith('/api/luna/')) return reply(200,store.snapshot(owner))
       let body = ''
       for await (const chunk of req) {
         body += chunk
         if (body.length > 2048) return reply(413,{error:'invalid'})
+      }
+      if(url==='/api/prism/receipt'){
+        const receipt=store.prismReceipt(owner,JSON.parse(body)?.id)
+        return reply(200,{receipt,state:store.snapshot(owner)})
       }
       if(url==='/api/luna/state')return reply(200,store.lunaState(owner,JSON.parse(body||'{}')?.rules===2?2:1))
       if(url==='/api/luna/feed')return reply(200,machine.feed(owner,JSON.parse(body)))

@@ -2,7 +2,8 @@ import type { Turn, Setup } from '../../apps/api/luna.ts'
 import { TIER, CYCLE_TICKS, FEED_TICKS } from '../../apps/lab/physics.js'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { play, RULES, STAKES, COLORS } from '../../apps/web/prism/game.js'
 import { fixtures, type Command } from '../contracts/games.ts'
 
 export class Rejected extends Error {}
@@ -15,6 +16,9 @@ function parse(input: unknown): Command {
   const size = Object.keys(c).length
   if (!validID(c.id) || !Number.isSafeInteger(c.version) || c.version < 1) throw new Rejected('invalid')
   const { id, version, kind } = c
+  if (kind === 'prism' && size === 6 && c.rules === RULES && STAKES.includes(c.stake) &&
+      Number.isInteger(c.pick) && c.pick >= 0 && c.pick < COLORS.length)
+    return { id, version, kind, rules: RULES, stake: c.stake, pick: c.pick }
   if (kind === 'start' && size === 5 && fixtures.some(g => g.id === c.game && g.version === c.rules))
     return { id, version, kind, game: c.game, rules: c.rules }
   if (kind === 'finish' && size === 4 && validID(c.round)) return { id, version, kind, round: c.round }
@@ -71,6 +75,14 @@ export function openStore(file: string) {
       if (created.changes) post(owner, 'grant', 1000, 'signup')
     })
   }
+  // Recovery is read-only, even after a cookie change or a lost first request.
+  function prismReceipt(owner:string,id:unknown) {
+    if (!validID(id)) throw new Rejected('invalid')
+    const row=db.prepare('SELECT receipt FROM request WHERE owner=? AND id=?').get(owner,id as string)
+    const receipt=row && JSON.parse(String(row.receipt))
+    if (!receipt?.prism) throw new Rejected('missing')
+    return receipt
+  }
   function command(owner: string, input: unknown) {
     const c = parse(input)
     return transaction(() => {
@@ -83,6 +95,7 @@ export function openStore(file: string) {
         return JSON.parse(String(old.receipt))
       }
       const current = active(owner)
+      let prism: ReturnType<typeof play> | undefined
       let round: string | null = null
       if (c.kind === 'finish') {
         const r = db.prepare('SELECT * FROM round WHERE owner=? AND id=?').get(owner,c.round) as Round | undefined
@@ -95,7 +108,19 @@ export function openStore(file: string) {
       } else {
         if (c.version !== w.version) throw new Rejected('stale')
         if (current) throw new Rejected('busy')
-        if (c.kind === 'refill') {
+        if (c.kind === 'prism') {
+          if (w.balance < c.stake) throw new Rejected('insufficient')
+          // 15 shuffle samples + at most 40 balls x 2 tracks x 2 launch parameters.
+          const entropy = randomBytes(4 * 175)
+          let index = 0
+          prism = play(() => entropy.readUInt32LE(4 * index++) / 2**32, c.pick, c.stake)
+          round = randomUUID()
+          const r = {id:round,game:'prism',rules:c.rules,stake:c.stake,prize:prism.prize,status:'active'}
+          db.prepare("INSERT INTO round VALUES (?,?,?,?,?,?,'active',?,NULL)")
+            .run(round,owner,r.game,r.rules,r.stake,r.prize,now())
+          post(owner,'stake',-r.stake,c.id,round)
+          closeRound(owner,r,c.id,false)
+        } else if (c.kind === 'refill') {
           if (w.balance >= 100) throw new Rejected('enough')
           post(owner, 'refill', 100 - w.balance, c.id)
         } else {
@@ -107,7 +132,7 @@ export function openStore(file: string) {
           post(owner,'stake',-game.stake,c.id,round)
         }
       }
-      const receipt = { ...wallet(owner), round }
+      const receipt = { ...wallet(owner), round, ...(prism ? {prism} : {}) }
       db.prepare('INSERT INTO request VALUES(?,?,?,?)').run(owner,c.id,payload,JSON.stringify(receipt))
       return receipt
     })
@@ -191,5 +216,5 @@ export function openStore(file: string) {
       return {receipt,state:lunaState(owner,rules),frames}
     })
   }
-  return { create, command, snapshot, lunaState, luna, has: (owner: string) => !!wallet(owner), close: () => db.close() }
+  return { create, command, prismReceipt, snapshot, lunaState, luna, has: (owner: string) => !!wallet(owner), close: () => db.close() }
 }

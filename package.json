@@ -2,13 +2,14 @@
   "name": "medal-park",
   "private": true,
   "type": "module",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "engines": { "node": ">=24" },
   "scripts": {
     "setup:lab": "npm ci --prefix apps/lab --ignore-scripts --no-audit",
     "test:lab": "node --test tests/lab/*.test.js",
     "start": "node apps/api/server.ts --fixtures",
     "test": "node --test tests/*.test.ts",
-    "test:e2e": "python tests/e2e/park.py"
+    "verify:prism": "node scripts/prism-verify.js",
+    "test:e2e": "python tests/e2e/park.py && python tests/e2e/prism.py"
   }
 }

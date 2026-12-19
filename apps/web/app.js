@@ -12,7 +12,7 @@ const time=iso=>new Date(iso).toLocaleString('ja-JP',{month:'short',day:'numeric
 const action=(id,text,cls='primary',extra='')=>`<button type="button" data-do="${id}" class="${cls}" ${extra}>${text}</button>`
 const art=(key,w=256,h=108)=>`<canvas data-art="${key}" width="${w}" height="${h}" aria-hidden="true"></canvas>`
 const coin=art('coin',27,27)
-const title=id=>id==='luna'?'LUNA PIER':state.games.find(g=>g.id===id)?.title||'旧筐体'
+const title=id=>id==='prism'?'PRISM TIDE':id==='luna'?'LUNA PIER':state.games.find(g=>g.id===id)?.title||'旧筐体'
 const soundOn=()=>localStorage.sound==='on'
 const favorite=id=>localStorage['fav-'+id]==='yes'
 const go=path=>{location.hash=path}
@@ -67,7 +67,8 @@ function tile(g) {
 }
 function home(){
   const list=state.games.filter(g=>!filter||favorite(g.id))
-  return hero()+resume()+`<div class="pier">
+  return hero()+resume()+
+    `<a class="prism-entry" href="/prism/"><span class="tide-orb" aria-hidden="true">✦</span><span>PRISM TIDE <small>カラー抽選 ＆ ライン　10枚から</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>`+`<div class="pier">
     <a class="luna-entry" href="/luna/"><span class="lab-orb">☾</span><span>LUNA PIER <small>二段式プッシャー　連続投入可</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>
     <a class="lab-entry" href="/lab/">3Dメダル実験場 <small>練習・動作計測</small></a>
   </div><div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
@@ -96,7 +97,7 @@ function records(plays){
       <p>残高が100枚未満でプレイ中でないときに、100枚まで無料で補充できます。</p></div>
       ${action('refill',icon('plus',16)+'無料補充','primary',available?'':'disabled')}</div>`}
     <div class="section tools"><h2>${plays?'プレイ一覧':'取引履歴'}</h2>
-    <div><select aria-label="ゲームで絞り込む"><option value="">すべて</option>${[...state.games,{id:'luna',title:'LUNA PIER'}].map(g=>`<option value="${g.id}" ${g.id===selected?'selected':''}>${g.title}</option>`).join('')}</select>
+    <div><select aria-label="ゲームで絞り込む"><option value="">すべて</option>${[...state.games,{id:'prism',title:'PRISM TIDE'},{id:'luna',title:'LUNA PIER'}].map(g=>`<option value="${g.id}" ${g.id===selected?'selected':''}>${g.title}</option>`).join('')}</select>
     <input type="date" aria-label="日付で絞り込む" value="${date}">${date||selected?action('clear','解除','link'):''}</div></div>
     ${rows(list.slice(0,limit),plays)}${list.length>limit?action('more','さらに表示','secondary'):''}`
 }

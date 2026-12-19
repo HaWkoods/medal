@@ -166,14 +166,19 @@ dialog p{margin-top:12px}
   .hero-content{padding-left:14px}
   .machine-top h1{font-size:17px}
 }
-.luna-entry{display:flex;flex:1;gap:14px;justify-content:flex-start;padding:12px 22px;border-radius:15px;border:1px solid #464d83;background:linear-gradient(112deg,#222451,#182745 67%,#183949)}
-.luna-entry:hover{border-color:#8cb4d2}
+:is(.luna-entry,.prism-entry){display:flex;flex:1;gap:14px;justify-content:flex-start;padding:12px 22px;border-radius:15px;border:1px solid #464d83;background:linear-gradient(112deg,#222451,#182745 67%,#183949)}
+:is(.luna-entry,.prism-entry):hover{border-color:#8cb4d2}
 .lab-orb{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 60% 30%,#465a98,#262558);font:34px/1 Georgia,serif;color:#ffe483;transform:rotate(-24deg)}
-.luna-entry .launch{display:flex;align-items:center;margin-left:auto;gap:6px;color:#8df0e7}
-.luna-entry small{font-weight:500;margin:0;color:#c0c5e1}
-@media(max-width:520px){.luna-entry{padding:12px;gap:10px;font-size:14px}.luna-entry small{font-size:11px}}
+:is(.luna-entry,.prism-entry) .launch{display:flex;align-items:center;margin-left:auto;gap:6px;color:#8df0e7}
+:is(.luna-entry,.prism-entry) small{font-weight:500;margin:0;color:#c0c5e1}
+@media(max-width:520px){:is(.luna-entry,.prism-entry){padding:12px;gap:10px;font-size:14px}:is(.luna-entry,.prism-entry) small{font-size:11px}}
 .pier{display:flex;gap:12px;margin-top:18px}
 .lab-entry{display:flex;flex-direction:column;align-items:flex-start;padding:12px 22px;border-radius:15px;border:1px solid #464d83;background:#1a213e}
 .lab-entry small{font-weight:500;color:#b6c7df}
 .lab-entry:hover{border-color:#8cb4d2}
 @media(max-width:680px){.pier{flex-direction:column;gap:6px}.lab-entry{padding:10px 14px;flex-direction:row;justify-content:space-between;align-items:center;font-size:13px}}
+:is(.prism-entry){margin-top:18px;background:linear-gradient(115deg,#1c2457,#173a60 47%,#135465);border-color:#4384a6}
+.prism-entry .launch{color:#fff3b4}
+.prism-entry small{color:#c0e9f6}
+.tide-orb{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle,#174268 42%,#ffe497 43% 50%,transparent 51%),conic-gradient(#ff4c6c 20%,#ffa704 20% 40%,#03d9a4 40% 60%,#168aff 60% 80%,#ed67ef 80%);border:2px solid #ffe5a0;color:#ffdf72;font-size:23px}
+@media(max-width:520px){.tide-orb{width:38px;height:38px}.prism-entry{gap:7px;padding:10px}.prism-entry .launch{gap:2px}}
