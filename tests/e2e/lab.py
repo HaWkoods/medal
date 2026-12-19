@@ -126,7 +126,7 @@ def run(browser):
     expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
     expect(page.locator('#balance')).to_have_text(f"{turn['state']['balance']:,}")
     picture('luna')
-    page.wait_for_function('window.draws>0')
+    assert page.evaluate("window.draws>0")
     idle=page.evaluate("""async()=>{
       const n=window.draws
       await new Promise(r=>setTimeout(r,700))
@@ -143,7 +143,7 @@ def run(browser):
         page.locator('#drop').hover()
         page.mouse.down()
         try:
-            page.wait_for_function("Number(document.getElementById('spent').textContent)>=3",timeout=15000)
+            expect(page.locator('#spent')).to_have_text(re.compile(r'^(?:[3-9]|[1-9][0-9]+)$'),timeout=15000)
         finally:
             page.mouse.up()
     click('pause')

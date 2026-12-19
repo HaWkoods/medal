@@ -24,7 +24,8 @@ export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckB
 // A driven guide holds the coin until its centre reaches the lip.
 export const TIER={count:90,dense:144,top:.96,block:-4.98,slotX:5.24,slotBack:.9,slotFront:2.54,railZ:-4.68,toe:.004}
 export const isTier=count=>count===TIER.count||count===TIER.dense
-export const DENSE_OFFSET=.34
+export const DENSE_OFFSET=.24
+export const DENSE_FRICTION=.12
 export const CYCLE_SECONDS=4
 export const CYCLE_TICKS=Math.round(CYCLE_SECONDS/STEP)
 export const cycleEdge=t=>-.64-1.15*(1-Math.cos(2*Math.PI*t/CYCLE_SECONDS))
@@ -122,7 +123,7 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0,bedFriction=DENSE_FRICTION}={}) {
   const tier=isTier(count)
   const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=offset?t=>denseEdge(t,offset):tier?cycleEdge:edge
@@ -138,10 +139,12 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
   const events=[]
   const contact={impact:0,edge:0,slide:0}
   const coins=[]
-  function slab(x,y,z,w,h,d,moving=false) {
+  function slab(x,y,z,w,h,d,moving=false,bed=false) {
     const desc=moving?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed()
     const body=world.createRigidBody(desc.setTranslation(x,y,z))
-    world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce),body)
+    const material=R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(settings.deckFriction).setRestitution(settings.deckBounce)
+    if(bed&&count===TIER.dense)material.setFriction(bedFriction).setFrictionCombineRule(R.CoefficientCombineRule.Min)
+    world.createCollider(material,body)
     return body
   }
   if(saved){
@@ -153,11 +156,11 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
     if(tier){
       const {slotX,slotBack,slotFront}=TIER
       for(const [a,b,w] of [[BACK,slotBack,WIDTH],[slotBack,slotFront,2*slotX],[slotFront,FRONT,WIDTH]])
-        slab(0,-.35,(a+b)/2,w,.7,b-a)
+        slab(0,-.35,(a+b)/2,w,.7,b-a,false,true)
     }else slab(0,-.35,(FRONT+BACK)/2,WIDTH,.7,FRONT-BACK)
     if(rise){
       const {angle,y,z,thickness,length}=lip(rise,run,toe)
-      const ramp=slab(0,y,z,WIDTH,thickness,length)
+      const ramp=slab(0,y,z,WIDTH,thickness,length,false,true)
       ramp.setRotation({x:-Math.sin(angle/2),y:0,z:0,w:Math.cos(angle/2)},false)
     }
     for(const side of [-1,1])slab(side*(WIDTH/2+.1),1,0,.2,4,12)

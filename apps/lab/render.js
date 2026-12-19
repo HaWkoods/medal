@@ -155,10 +155,42 @@ export function display(canvas,invalidate=()=>{}) {
     const simple=new T.MeshBasicMaterial({color:m.color,map:m.map,vertexColors:obj.geometry===cube})
     options.push([obj,m,simple])
   })
+  // In lightweight mode bake the colour of each solid into an instance.
+  // Keep textured surfaces, glass and the adjustable front ramp independent.
+  const switches=[]
+  const bulbLite=new T.SphereGeometry(.084,6,4)
+  for(const group of [board,deck,slots,pusher,rail,cabinet,stop]){
+    for(const shape of [cube,lamp]){
+      const parts=group.children.filter(o=>o!==trim&&o.geometry===shape&&!o.material.map&&!o.material.transparent)
+      if(parts.length<2)continue
+      const total=parts.reduce((n,o)=>n+(o.isInstancedMesh?o.count:1),0)
+      const combined=new T.InstancedMesh(shape===cube?cube:bulbLite,
+        new T.MeshBasicMaterial({vertexColors:shape===cube}),total)
+      const matrix=new T.Matrix4()
+      let at=0
+      for(const obj of parts){
+        obj.updateMatrix()
+        for(let j=0;j<(obj.isInstancedMesh?obj.count:1);j++){
+          if(obj.isInstancedMesh)obj.getMatrixAt(j,matrix)
+          else matrix.identity()
+          combined.setMatrixAt(at,matrix.premultiply(obj.matrix))
+          combined.setColorAt(at++,obj.material.color)
+        }
+      }
+      combined.visible=false
+      group.add(combined)
+      switches.push([combined,parts])
+    }
+  }
   // A single instanced mesh shares the three materials and the same pose buffer.
   const mats=medalMaterials()
   const liteMats=simpleMedals(mats)
-  const high=medalGeometry(40),lite=medalGeometry(20)
+  const high=medalGeometry(40),lite=new T.CylinderGeometry(.5,.5,HEIGHT,20,1)
+  // Approximate the rolled shoulder in the lighting rather than adding three bands of side faces.
+  const normalLite=lite.attributes.normal
+  for(let i=0;i<42;i++){
+    normalLite.setXYZ(i,normalLite.getX(i)*.866,i<21?.5:-.5,normalLite.getZ(i)*.866)
+  }
   const mesh=new T.InstancedMesh(high,mats,CAP)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.castShadow=mesh.receiveShadow=true
@@ -250,8 +282,15 @@ export function display(canvas,invalidate=()=>{}) {
       dummy.updateMatrix();shadows.setMatrixAt(count++,dummy.matrix)
       dummy.scale.setScalar(1)
     }
-    mesh.instanceMatrix.needsUpdate=true
-    shadows.count=count;shadows.instanceMatrix.needsUpdate=true
+    shadows.count=count
+    for(const batch of [mesh,shadows]){
+      const attribute=batch.instanceMatrix
+      attribute.clearUpdateRanges()
+      if(batch.count){
+        attribute.addUpdateRange(0,batch.count*16)
+        attribute.needsUpdate=true
+      }
+    }
   }
   function render(dt){
     if(detail){
@@ -290,6 +329,10 @@ export function display(canvas,invalidate=()=>{}) {
       low=value
       mesh.geometry=low?lite:high
       mesh.material=low?liteMats:mats
+      for(const [combined,parts] of switches){
+        combined.visible=low
+        for(const part of parts)part.visible=!low
+      }
       for(const [obj,full,simple] of options)obj.material=low?simple:full
       project()
     },

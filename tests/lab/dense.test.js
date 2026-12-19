@@ -77,9 +77,9 @@ test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
   }
 })
 
-for(const offset of [.22,.3,.34,.38,.44]){
-  test('密集盤面の前進幅比較 '+offset,()=>{
-    const sim=makeWorld(R,TIER.dense,STEP,{offset})
+for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.24],[.37,.08]]){
+  test('密集盤面の摩擦比較 '+offset,()=>{
+    const sim=makeWorld(R,TIER.dense,STEP,{offset,bedFriction})
     try{
       for(let k=0;k<4;k++){
         for(let i=0;i<CYCLE_TICKS;i++){
@@ -88,7 +88,7 @@ for(const offset of [.22,.3,.34,.38,.44]){
           sim.step()
         }
         const {poses,...f}=sim.snapshot()
-        console.log('REACH',offset,k,JSON.stringify([f,sim.events.filter(e=>e.type==='front').map(e=>e.tick)]))
+        console.log('BED',offset,bedFriction,k,JSON.stringify([f,sim.events.filter(e=>e.type==='front').map(e=>e.tick)]))
       }
     }finally{sim.dispose()}
   })
