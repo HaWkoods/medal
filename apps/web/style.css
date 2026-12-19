@@ -166,3 +166,9 @@ dialog p{margin-top:12px}
   .hero-content{padding-left:14px}
   .machine-top h1{font-size:17px}
 }
+.lab-entry{display:flex;gap:14px;justify-content:flex-start;margin-top:18px;padding:12px 22px;border-radius:15px;border:1px solid #464d83;background:linear-gradient(112deg,#222451,#182745 67%,#183949)}
+.lab-entry:hover{border-color:#8cb4d2}
+.lab-orb{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 60% 30%,#465a98,#262558);font:34px/1 Georgia,serif;color:#ffe483;transform:rotate(-24deg)}
+.lab-entry .launch{display:flex;align-items:center;margin-left:auto;gap:6px;color:#8df0e7}
+.lab-entry small{font-weight:500;margin:0;color:#c0c5e1}
+@media(max-width:520px){.lab-entry{padding:12px;gap:10px;font-size:14px}.lab-entry small{font-size:11px}}

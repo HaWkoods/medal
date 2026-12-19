@@ -67,7 +67,7 @@ function tile(g) {
 }
 function home(){
   const list=state.games.filter(g=>!filter||favorite(g.id))
-  return hero()+resume()+`<div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
+  return hero()+resume()+`<a class="lab-entry" href="/lab/"><span class="lab-orb">☾</span><span>3Dメダル実験場 <small>LUNA PIER　プッシャー試作機</small></span><span class="launch">試す${icon('next',16)}</span></a><div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
   <div class="filters">${action('all','すべて','pill','aria-pressed="'+!filter+'"')}${action('favorites',icon('heart',16)+'お気に入り','pill','aria-pressed="'+filter+'"')}</div></div>
   <div class="games">${list.map(tile).join('')||'<p class="empty">ハートを押すと、お気に入りのゲームをここに表示できます。</p>'}</div>
   <div class="section"><h2>${icon('history',24)}最近の履歴</h2><a href="#bank" class="quiet">すべて見る${icon('next',15)}</a></div>

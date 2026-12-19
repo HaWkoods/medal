@@ -1,0 +1,10 @@
+{
+  "name": "medal-physics-lab",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "dependencies": {
+    "three": "0.180.0",
+    "@dimforge/rapier3d-compat": "0.19.3"
+  }
+}
