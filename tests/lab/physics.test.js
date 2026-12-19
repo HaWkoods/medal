@@ -51,3 +51,15 @@ test('初期配置と集計',()=>{
   assert.deepEqual(stats([4,1,2,3]),{samples:4,median:2,p95:4,max:4})
   assert.equal(stats([]),null)
 })
+test('タイミングをずらして中央付近に投入し、板の往復中に追跡',()=>{
+  const sim=makeWorld(R,100)
+  try{
+    for(let i=0;i<3600;i++){
+      if(i%173===0)assert.ok(sim.drop(.45))
+      sim.step()
+    }
+    const f=sim.snapshot()
+    assert.equal(f.count+f.fallen,100+f.inserted)
+    console.log('DURATION',f.count,f.fallen,f.inserted)
+  }finally{sim.dispose()}
+})

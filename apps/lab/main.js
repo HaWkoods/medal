@@ -39,6 +39,7 @@ function controls(){
 }
 function fail(error){
   if(failed)return
+  console.error(error)
   failed=true
   worker?.terminate()
   $('loading').hidden=false

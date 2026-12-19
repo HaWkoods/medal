@@ -26,6 +26,7 @@ def run(browser):
     picture('coin')
     click('board')
     click('pause')
+    page.locator('#quality').select_option('low')
     click('right')
     click('drop')
     expect(page.locator('#inserted')).to_have_text('1',timeout=12000)

@@ -67,7 +67,7 @@ export function makeWorld(R,count,dt=STEP) {
       if(b.isSleeping())continue
       const {x,y,z}=b.translation(),v=b.linvel(),q=b.rotation(),w=b.angvel()
       if(!Number.isFinite(x+y+z+v.x+v.y+v.z+w.x+w.y+w.z+q.x+q.y+q.z+q.w))throw Error('物理演算で非有限値を検出')
-      if(y<-.15 && z<FRONT-.5)throw Error('盤面の貫通を検出')
+      if(y<-.15 && z<FRONT-.5)throw Error('盤面の貫通を検出 '+JSON.stringify({x,y,z,tick}))
       if(y< -1.4 && z>=FRONT-.5) {
         world.removeRigidBody(b)
         coins.splice(i,1)
