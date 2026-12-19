@@ -68,17 +68,30 @@ def run(browser):
     click('wheel')
     click('drop')
     pocket=page.locator('#pocket')
-    # The rotor is already moving when the button is pressed. Check recovery from an 8 s timeout.
-    expect(pocket).to_contain_text(re.compile('入賞|時間切れ'),timeout=16000)
-    if pocket.inner_text()=='時間切れ':
-        print('WHEEL timed out, checking restart and central launch')
-        expect(page.locator('#drop')).to_have_text('もう一度')
-        click('drop')
-        expect(pocket).to_have_text('投下待ち')
-        click('left')
-        expect(page.locator('#aim')).to_have_value('0')
-        click('drop')
-    expect(pocket).to_contain_text('入賞',timeout=16000)
+    # Click timing varies with the browser. The real rotor has two valid terminal states.
+    expect(pocket).to_have_text(re.compile(r'^(入賞\s+(?:[1-9]|1[0-2])\s*番|時間切れ)$'),timeout=16000)
+    expect(page.locator('#drop')).to_have_text('もう一度')
+    outcome=pocket.inner_text()
+    print('WHEEL UI',outcome)
+    expect(page.locator('#fallen')).to_have_text('0' if outcome=='時間切れ' else '1')
+    # Separately require a winning launch in browser WASM at a reproducible phase.
+    winner=page.evaluate("""async()=>{
+      const {default:R}=await import('/lab/rapier.mjs')
+      const {makeWheel}=await import('/lab/wheel.js')
+      const {STEP}=await import('/lab/physics.js')
+      await R.init()
+      const wheel=makeWheel(R,STEP,0)
+      try{
+        if(!wheel.drop(0))throw Error('Central launch failed')
+        for(let i=0;i<8/STEP;i++){
+          wheel.step()
+          const f=wheel.snapshot()
+          if(f.pocket||f.timeout)return f.pocket
+        }
+      }finally{wheel.dispose()}
+    }""")
+    print('WHEEL phase 0',winner)
+    assert winner==11
     picture('wheel')
     click('drop')
     expect(page.locator('#pocket')).to_have_text('投下待ち')
