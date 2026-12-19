@@ -11,10 +11,12 @@ def export_replay(page,frames):
     page.evaluate("""async()=>{
       const {display}=await import('/lab/render.js')
       const canvas=document.createElement('canvas')
-      canvas.width=740
-      canvas.height=520
+      canvas.style.width='872px'
+      canvas.style.height='612px'
+      document.body.appendChild(canvas)
       const view=display(canvas)
       view.quality(true)
+      if(canvas.width<738||canvas.height<518)throw Error('Unexpected viewport')
       window.pose=(f,angle)=>{
         const poses=new Float32Array(Uint8Array.from(atob(f.poses),c=>c.charCodeAt(0)).buffer)
         view.resetView()
