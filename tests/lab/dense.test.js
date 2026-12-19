@@ -27,10 +27,19 @@ for(const dt of [STEP,STEP/2])test('密集した台で落下・押し合い・�
     const all=sim.trace(),upper=all.filter(c=>c.stage==='upper'),lower=all.filter(c=>c.stage==='lower')
     const z0=new Map(lower.map(c=>[c.id,c.body.translation().z]))
     const moved=new Set(),pushed=new Set(),landed=new Map()
+    const frontRow=lower.filter(c=>z0.get(c.id)>4)
+    const startPush=new Map(),shifted=new Set()
     sim.drop(0)
     for(let tick=1;tick<=4/dt;tick++){
       sim.step()
       if(tick*dt<2)continue
+      // Measure displacement from the start of forward travel, after the initial pile has settled.
+      for(const c of frontRow){
+        if(!c.body.isValid())continue
+        const z=c.body.translation().z
+        if(!startPush.has(c.id))startPush.set(c.id,z)
+        if(z-startPush.get(c.id)>.04)shifted.add(c.id)
+      }
       for(const a of upper){
         if(!a.body.isValid())continue
         const p=a.body.translation()
@@ -48,17 +57,17 @@ for(const dt of [STEP,STEP/2])test('密集した台で落下・押し合い・�
       }
     }
     const {poses,...f}=sim.snapshot()
-    const front=lower.filter(c=>z0.get(c.id)>4&&c.body.isValid()&&c.body.translation().z-z0.get(c.id)>.04).length
+    const front=shifted.size
     console.log('DENSE',dt,JSON.stringify({f,pushed:pushed.size,moved:moved.size,front}))
     assert.ok(pushed.size>0&&moved.size>0&&front>0)
     assert.ok(f.transferred>0&&f.transferred<upper.length)
     assert.equal(f.count+f.fallen+f.lost,145)
   }finally{sim.dispose()}
 })
-for(const adaptive of [false,true])test('密集盤面で左右へ連続投入し全個体を引き継ぐ '+adaptive,()=>{
+test('密集盤面で左右へ連続投入し全個体を引き継ぐ',()=>{
   let saved
   for(let k=0;k<3;k++){
-    const sim=makeWorld(R,TIER.dense,STEP,{saved,adaptive})
+    const sim=makeWorld(R,TIER.dense,STEP,{saved})
     const costs=[]
     try{
       for(let i=0;i<CYCLE_TICKS;i++){
@@ -69,7 +78,7 @@ for(const adaptive of [false,true])test('密集盤面で左右へ連続投入し
       }
       saved=sim.save()
       const {poses,...f}=sim.snapshot()
-      console.log('DENSE charge',adaptive,k,JSON.stringify({f,...stats(costs),ms:Math.round(costs.reduce((a,b)=>a+b))}))
+      console.log('DENSE charge',k,JSON.stringify({f,...stats(costs),ms:Math.round(costs.reduce((a,b)=>a+b))}))
       assert.equal(f.count+f.fallen+f.lost,TIER.dense+f.inserted)
       assert.equal(f.inserted,(k+1)*Math.floor(CYCLE_TICKS/FEED_TICKS))
       assert.equal(new Set(saved.coins.map(c=>c.id)).size,f.count)
@@ -91,5 +100,26 @@ if(process.env.MEDAL_SPACING==='1')for(const [offset,bedFriction] of [[0,.055],[
         console.log('BED',offset,bedFriction,k,JSON.stringify([f,sim.events.filter(e=>e.type==='front').map(e=>e.tick)]))
       }
     }finally{sim.dispose()}
+  })
+}
+
+for(const [offset,bedFriction] of [[0,.055],[.18,.10],[.24,.12],[.3,.18],[.32,.15],[.37,.08]]){
+  test('前進中の先頭列変位 '+offset,()=>{
+    for(const dt of [STEP,STEP/2]){
+      const sim=makeWorld(R,TIER.dense,dt,{offset,bedFriction})
+      try{
+        const row=sim.trace().filter(c=>c.body.translation().z>4)
+        const z0=row.map(c=>c.body.translation().z)
+        sim.drop(0)
+        for(let i=0;i<2/dt;i++)sim.step()
+        const z=row.map(c=>c.body.translation().z),shifted=new Set()
+        for(let i=0;i<2/dt;i++){
+          sim.step()
+          row.forEach((c,j)=>{if(c.body.isValid()&&c.body.translation().z-z[j]>.04)shifted.add(j)})
+        }
+        const shift=row.map((c,j)=>c.body.isValid()?+(c.body.translation().z-z0[j]).toFixed(2):null)
+        console.log('SHIFT',dt,offset,bedFriction,shifted.size,JSON.stringify(shift))
+      }finally{sim.dispose()}
+    }
   })
 }

@@ -123,7 +123,7 @@ export function initial(i) {
   return {x:(j%12-5.5)*1.032+(row%2?.25:-.25),y:.054+Math.floor(i/96)*.108,z:-3.43+row*.999}
 }
 
-export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0,bedFriction=DENSE_FRICTION,adaptive=count===TIER.dense}={}) {
+export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?TIER.toe:TOE,saved=null,offset=count===TIER.dense?DENSE_OFFSET:0,bedFriction=DENSE_FRICTION}={}) {
   const tier=isTier(count)
   const halfDepth=tier?2.5:2
   const top=tier?TIER.top:TOP,block=tier?TIER.block:BLOCK,travel=offset?t=>denseEdge(t,offset):tier?cycleEdge:edge
@@ -220,10 +220,6 @@ export function makeWorld(R,count,dt=STEP,{rise=RISE,run=RUN,toe=isTier(count)?T
       if(!Number.isFinite(x+y+z+v.x+v.y+v.z+w.x+w.y+w.z+q.x+q.y+q.z+q.w))throw Error('物理演算で非有限値を検出')
       if(tier){
         if(item.stage==='air'&&z<front&&y>=top-.03&&y<top+.28&&Math.abs(v.y)<3){
-          // End the expensive landing window only for the current disc, after two more
-          // 120 Hz ticks of refined contact. CCD stays enabled throughout the stroke.
-          if(adaptive&&item.id===count+inserted&&Math.abs(v.y)<1)
-            landingUntil=Math.min(landingUntil,tick+Math.ceil(2*STEP/dt))
           item.stage='upper'
           events.push({type:'upper',id:item.id,tick})
         }
