@@ -1,5 +1,5 @@
 """Smoke test the actual WebGL/WASM app in isolation from the main ledger."""
-import os, subprocess, tempfile
+import os, re, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
@@ -67,7 +67,18 @@ def run(browser):
     expect(page.locator('#inserted')).to_have_text('1',timeout=12000)
     click('wheel')
     click('drop')
-    expect(page.locator('#pocket')).to_contain_text('入賞',timeout=16000)
+    pocket=page.locator('#pocket')
+    # The rotor is already moving when the button is pressed. Check recovery from an 8 s timeout.
+    expect(pocket).to_contain_text(re.compile('入賞|時間切れ'),timeout=16000)
+    if pocket.inner_text()=='時間切れ':
+        print('WHEEL timed out, checking restart and central launch')
+        expect(page.locator('#drop')).to_have_text('もう一度')
+        click('drop')
+        expect(pocket).to_have_text('投下待ち')
+        click('left')
+        expect(page.locator('#aim')).to_have_value('0')
+        click('drop')
+    expect(pocket).to_contain_text('入賞',timeout=16000)
     picture('wheel')
     click('drop')
     expect(page.locator('#pocket')).to_have_text('投下待ち')

@@ -89,17 +89,20 @@ test('往復ごとに保存して投入を継続',()=>{
   assert.equal(saved.fallen+saved.lost,exits.size)
 })
 
-
-test('旧周期の終端から剛体と累計を保って再開し、新形式で保存する',()=>{
-  const first=makeWorld(R,TIER.count)
-  let end,poses
+test('旧周期の終端から剛体と累計を保って再開し、新形式で保存する',async()=>{
+  // CI uses the original v0.4.0 world. A standalone checkout can exercise the clock conversion offline.
+  const legacy=process.env.MEDAL_CHECK_LEGACY==='1'?await import('../../.legacy/apps/lab/physics.js'):null
+  const first=(legacy?.makeWorld??makeWorld)(R,TIER.count)
+  let old,poses
   try{
     assert.ok(first.drop(0))
-    for(let i=0;i<CYCLE_TICKS;i++)first.step()
-    end=first.save()
+    for(let i=0;i<(legacy?432:CYCLE_TICKS);i++)first.step()
+    const end=first.save()
+    old=legacy?end:{...end,format:1,tick:432}
+    assert.equal(old.format,1)
+    if(legacy)assert.equal(old.transferred,11)
     poses=first.snapshot().poses
   }finally{first.dispose()}
-  const old={...end,format:1,tick:432}
   for(const bad of [{...old,tick:431},{...old,format:3},{...old,engine:'unknown'}]){
     assert.throws(()=>makeWorld(R,TIER.count,STEP,{saved:bad}),/保存版/)
   }
@@ -110,6 +113,10 @@ test('旧周期の終端から剛体と累計を保って再開し、新形式�
     assert.equal(start.edge,cycleEdge(0))
     assert.deepEqual(start.poses,poses)
     assert.equal(start.inserted,1)
+    assert.equal(start.transferred,old.transferred)
+    assert.equal(start.fallen,old.fallen)
+    assert.equal(start.lost,old.lost)
+    assert.deepEqual(restored.trace().map(c=>c.id),old.coins.map(c=>c.id))
     assert.ok(restored.drop(1))
     restored.step()
     assert.throws(()=>restored.save(),/終端/)
