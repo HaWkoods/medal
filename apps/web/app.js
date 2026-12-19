@@ -68,7 +68,7 @@ function tile(g) {
 function home(){
   const list=state.games.filter(g=>!filter||favorite(g.id))
   return hero()+resume()+
-    `<a class="luna-entry prism-entry" href="/prism/"><span class="tide-orb" aria-hidden="true">✦</span><span>PRISM TIDE <small>カラー抽選 ＆ ライン　10枚から</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>`+`<div class="pier">
+    `<a class="prism-entry" href="/prism/"><span class="tide-orb" aria-hidden="true">✦</span><span>PRISM TIDE <small>カラー抽選 ＆ ライン　10枚から</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>`+`<div class="pier">
     <a class="luna-entry" href="/luna/"><span class="lab-orb">☾</span><span>LUNA PIER <small>二段式プッシャー　連続投入可</small></span><span class="launch">遊ぶ${icon('next',16)}</span></a>
     <a class="lab-entry" href="/lab/">3Dメダル実験場 <small>練習・動作計測</small></a>
   </div><div class="section"><h1>${icon('game',28)}ゲーム広場</h1>
