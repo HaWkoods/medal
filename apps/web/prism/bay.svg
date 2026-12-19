@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 960" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#081544"/><stop offset=".24" stop-color="#203d87"/><stop offset=".63" stop-color="#6e73ba"/><stop offset=".89" stop-color="#ff8b90"/><stop offset="1" stop-color="#ffcd80"/>
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#596fad"/><stop offset=".14" stop-color="#277cb1"/><stop offset=".36" stop-color="#0b638b"/><stop offset=".86" stop-color="#012c50"/><stop offset="1" stop-color="#021635"/>
+    </linearGradient>
+    <radialGradient id="halo"><stop stop-color="#ffdb71"/><stop offset=".36" stop-color="#ffac76" stop-opacity=".64"/><stop offset="1" stop-color="#ffb289" stop-opacity="0"/></radialGradient>
+    <radialGradient id="shade"><stop offset=".6" stop-color="#001729" stop-opacity="0"/><stop offset="1" stop-color="#001938" stop-opacity=".5"/></radialGradient>
+    <pattern id="spray" width="309" height="179" patternUnits="userSpaceOnUse">
+      <path fill="#cefff9" d="M28 29l2 7 6 2-6 1-2 7-2-7-6-1 6-2zM175 96l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+      <g fill="white"><circle cx="66" cy="142" r="1.1"/><circle cx="296" cy="58" r="1.7"/><circle cx="88" cy="80" r="1.4"/><circle cx="109" cy="90" r=".8"/><circle cx="222" cy="142" r=".86"/><circle cx="178" cy="17" r="1.6"/><circle cx="252" cy="106" r="2.1"/></g>
+    </pattern>
+    <pattern id="foam" width="343" height="98" patternUnits="userSpaceOnUse">
+      <path fill="#85d7ff" opacity=".36" d="M3 22l93 1-23 3-41-2zm64 14l149 2-59 4zm-75 31l89-2 57 2-69 3zm178-54l28-2 39 2-50 2zm4 55l156 2-89 2zm73-32l58-2 32 1-53 3zM44 90l57-2 45 2-53 5z"/>
+    </pattern>
+    <path id="leaf" d="M0 0C44-61 135-45 188 8l-37-13 16 14-36-16 10 12-47-19 5 11-35-12 3 8-20-8z"/>
+    <g id="palm" fill="#051c3c">
+      <path d="M-14 334Q43 174 0 0Q65 134 23 334z"/>
+      <use href="#leaf"/><use href="#leaf" transform="rotate(-34) scale(.76)"/><use href="#leaf" transform="rotate(32) scale(.88)"/><use href="#leaf" transform="rotate(63) scale(.7)"/>
+      <use href="#leaf" transform="scale(-1,1) rotate(25)"/><use href="#leaf" transform="scale(-1,.9) rotate(-16)"/><use href="#leaf" transform="scale(-1,.8) rotate(62)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v435H0z"/>
+  <path fill="url(#spray)" opacity=".78" d="M0 0h1600v367H0z"/>
+  <ellipse cx="824" cy="393" rx="521" ry="254" fill="url(#halo)"/>
+  <g fill="#ffc4aa" opacity=".36">
+    <path d="M0 330q56-47 129-6 66-1 95 22l244 9-468-3zM1308 289q51-31 120-28 97-70 172-24v66l-474-5zM487 312q33-14 72-14 63-36 148 5l241 11z"/>
+    <path d="M0 248l110 4q92-37 136-3l142 9H0zM960 354q37-20 126-11 120-12 147 17z"/>
+  </g>
+  <path fill="#fff9aa" d="M731 435a93 93 0 0 1 186 0z"/>
+  <path fill="#48568b" d="M0 335l152 38 110 5 130-42 137 64 77 9 72 26H0zM1600 346l-136-25-139 69-204-9-128 54h607z"/>
+  <path fill="url(#sea)" d="M0 435h1600v525H0z"/>
+  <path fill="url(#foam)" d="M0 440h1600v520H0z"/>
+  <path fill="#ffebac" opacity=".65" d="M631 436h363l-144 5 108 3-202 3zm153 22l162 1-196 4zm-124 13h291l-119 5zm68 22l201-5-38 8zm95 26l-65-3 109-2zm-71 25h140l-113 5z"/>
+  <path fill="#102d57" d="M0 374l118 26 87-11 90 56 87 17-382-3zm1600-13l-81 20-98 45-66 30 245-1z"/>
+  <use href="#palm" transform="translate(1530 239) scale(.72) rotate(-8)"/>
+  <use href="#palm" transform="translate(68 282) scale(-.6,.59) rotate(-7)"/>
+  <use href="#palm" transform="translate(177 369) scale(.28)"/>
+  <path fill="#051c3c" d="M0 403q155 4 219 52l39 12-258-6zm1600-18q-68-12-116 42l-85 38h201z"/>
+  <path fill="url(#shade)" d="M0 0h1600v960H0z"/>
+</svg>

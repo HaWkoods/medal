@@ -6,6 +6,7 @@ export const fixtures = [
 export type Command = {
   id: string
   version: number
-} & ({ kind: 'start', game: string, rules: number } |
+} & ({ kind: 'prism', rules: number, stake: number, pick: number } |
+     { kind: 'start', game: string, rules: number } |
      { kind: 'finish', round: string } |
      { kind: 'refill' })

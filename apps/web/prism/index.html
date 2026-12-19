@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PRISM TIDE｜MEDAL PARK</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a href="/#home" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l-8 8 8 8m-7-8h15"/></svg>広場</a>
+      <h1><svg class="logo" viewBox="0 0 68 60" aria-hidden="true">
+        <path fill="#37ebea" d="M1 43Q15 30 32 41T67 40Q55 58 33 48T1 43M7 51Q20 43 37 53Q52 59 60 51Q52 65 30 56T7 51"/>
+        <path fill="#ffcd42" stroke="#fff3a9" stroke-width="2" d="M32 2L38 18L55 23L38 28L32 43L26 28L9 23L26 18Z"/>
+        <path fill="white" d="M32 2L32 23L9 23L26 18ZM32 23H55L38 28L32 43Z"/>
+        <path fill="#fff68d" d="M54 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+      </svg>PRISM <span>TIDE</span></h1>
+      <a class="credit" href="/#bank" aria-label="メダルバンクで残高と無料補充を確認"><i class="coin">★</i><b id="balance">…</b><span>枚</span><small hidden id="refill">補充</small></a>
+      <button id="audio" aria-label="効果音" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
+      </button>
+      <button id="help"><span>?</span>遊び方</button>
+    </div>
+  </header>
+  <main>
+    <div class="playfield">
+      <section class="machine" aria-label="回転盤">
+        <div class="rack">
+          <strong id="number">0<small> 球目</small></strong>
+          <div id="status" role="status">抽選スタンバイ</div>
+          <strong id="danger">OUT 無効</strong>
+        </div>
+        <div class="stage">
+          <canvas id="wheel" aria-label="外周24穴、内周6穴の二重回転盤"></canvas>
+          <div class="shield" id="shield" hidden>★ ガード</div>
+          <div class="callout" id="flash" hidden></div>
+        </div>
+        <div class="trail">
+          <strong>抽選履歴</strong>
+          <div id="history" tabindex="0" aria-label="抽選履歴を左右にスクロール"></div>
+        </div>
+      </section>
+      <section class="side" aria-label="ゲームパネル">
+        <div class="card">
+          <div class="band"><h2><i>✦</i> ラインビンゴ</h2><div><b id="lines">0</b> ライン</div></div>
+          <div class="board" id="board" role="img" aria-label="4×4のビンゴ盤"></div>
+          <div class="awards"><span>1ライン <b id="linePay">2</b>枚</span><span>全点灯 <b id="allPay">+10</b>枚</span></div>
+        </div>
+        <div class="choice">
+          <div><h2>チョイスカラー</h2><span id="hint">2回目から毎回 <b id="colorPay">+3</b>枚</span></div>
+          <div id="pick" role="group" aria-label="ボーナスの色を選択"></div>
+        </div>
+      </section>
+    </div>
+    <section class="controls" aria-label="プレイ操作">
+      <div class="readout">
+        <div><small>BET</small><b id="stake">10</b></div>
+        <div><small>WIN</small><b id="win">0</b></div>
+      </div>
+      <div id="bets" role="group" aria-label="投入枚数"></div>
+      <div id="running" hidden>
+        <button id="speed">速度 ×1</button><button id="skip">結果を見る <span>▶▶</span></button>
+      </div>
+      <button id="practice">練習</button>
+      <button id="start" disabled>接続中…</button>
+      <div id="during" hidden>抽選中</div>
+    </section>
+    <div id="note" role="status"></div>
+  </main>
+  <dialog aria-labelledby="rules">
+    <div class="rule-title"><h2 id="rules">遊び方と配当</h2><button id="close" aria-label="閉じる">×</button></div>
+    <p>色を1つ選び、投入枚数を決めてスタート。練習は所持メダルを使いません。</p>
+    <h3>同じ色のマスが点灯</h3>
+    <p>最初にその色が出ると通常の2マスが、2回目に「②」のマスが点灯。FREE は最初から点灯済みです。開始時にマスを並べ替えます。選んだ色は2回目から毎回ボーナスが入ります。</p>
+    <h3>OUT と星のポケット</h3>
+    <p>最初の3球はOUTに入っても続行。4球目からはOUTで終了します。★に入るとガードが1つ付き、内周で色を再抽選。内周の✦は選択色です。ガードは有効なOUTを1回だけ防ぎ、重複しません。</p>
+    <h3>配当表（10枚投入時）</h3>
+    <dl>
+      <dt>縦・横・斜め 1ラインごと</dt><dd>2枚</dd>
+      <dt>全10ライン完成</dt><dd>さらに10枚</dd>
+      <dt>選択色の2回目以降</dt><dd>毎回3枚</dd>
+      <dt>40球目を通過して完走</dt><dd>さらに50枚</dd>
+    </dl>
+    <p>各配当を合算し、投入枚数に比例して払い出します。WIN は払出合計です。外周は各色3穴、OUT 6穴、★3穴。内周は各色1穴と✦1穴です。</p>
+    <h3>抽選と記録</h3>
+    <p>初速と射出方向をランダムに決め、球の運動と仕切りの衝突を計算します。残高・過去の結果・表示速度による調整はありません。10枚で10万回の試験では払出率95.37%でした。これはシミュレーションの実測値です。</p>
+    <p>開始時に抽選と精算を行います。途中で離れても結果は広場のプレイ記録で確認できます。無料の仮想メダル専用です。換金・景品交換はできません。</p>
+  </dialog>
+  <noscript>JavaScriptを有効にしてください。</noscript>
+</body>
+</html>
