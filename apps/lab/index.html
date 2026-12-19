@@ -41,14 +41,15 @@
     </div>
     <div id="deck-options">
     <div class="numbers"><div>盤面<strong id="count">–</strong></div><div>投入<strong id="inserted">–</strong></div><div>落下<strong id="fallen">–</strong></div></div>
+    <div id="tiers" class="line"><span>下段へ <b id="transferred">0</b> 枚</span><span>横穴 <b id="lost">0</b> 枚</span></div>
     <label for="preset">初期枚数</label>
     <div class="line">
-      <select id="preset"><option value="1">1 枚</option><option selected value="100">100 枚</option><option value="500">500 枚</option><option value="1000">1,000 枚</option></select>
+      <select id="preset"><option selected value="90">二段式 90枚</option><option value="1">1 枚</option><option value="100">平面 100枚</option><option value="500">500 枚</option><option value="1000">1,000 枚</option></select>
       <button id="reset">リセット</button>
     </div>
     <small>枚数変更で盤面を初期化します。500枚以上は高負荷です。</small>
     </div>
-    <label class="line" for="quality">描画品質<select id="quality"><option value="fine">標準</option><option value="low">軽量</option></select></label>
+    <label class="line" for="quality">描画品質<select id="quality"><option value="fine">標準</option><option value="low" selected>軽量</option></select></label>
   </div>
   <div class="block">
     <h2>動作計測</h2>

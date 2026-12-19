@@ -153,3 +153,34 @@ export function deckMaterial(){
   })
   return new T.MeshStandardMaterial({map,metalness:.33,roughness:.52})
 }
+
+// Lightweight board: use the same engraved maps, with the broad light bands
+// evaluated at the vertices instead of sampling environment and bump maps.
+export function simpleMedals(materials){
+  return materials.map(({map})=>new T.ShaderMaterial({
+    uniforms:{stamp:{value:map}},
+    vertexShader:`
+      varying vec2 tex;
+      varying vec3 shine;
+      void main(){
+        vec4 p=instanceMatrix*vec4(position,1.);
+        vec3 n=normalize(mat3(instanceMatrix)*normal);
+        vec3 r=reflect(normalize(p.xyz-cameraPosition),n);
+        float band=pow(max(0.,1.-abs(r.x+.32*r.z)),9.);
+        float edge=smoothstep(.76,.96,abs(r.x));
+        shine=vec3(.48+.33*abs(n.y)+.5*band+.35*edge);
+        shine+=vec3(.06,.28,.58)*smoothstep(2.,6.,-p.x);
+        shine+=vec3(.62,.04,.13)*smoothstep(3.,6.,p.x);
+        tex=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*p;
+      }`,
+    fragmentShader:`
+      uniform sampler2D stamp;
+      varying vec2 tex;
+      varying vec3 shine;
+      void main(){
+        gl_FragColor=vec4(texture2D(stamp,tex).rgb*shine,1.);
+        #include <colorspace_fragment>
+      }`
+  }))
+}

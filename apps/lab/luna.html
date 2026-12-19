@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LUNA PIER | MEDAL PARK</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/lab/style.css">
+<script type="module" src="/lab/luna.js"></script>
+</head>
+<body class="luna">
+<header>
+  <a href="/#home" aria-label="ゲーム広場へ戻る">‹ <span>広場へ</span></a>
+  <h1>LUNA PIER</h1><small>二段式プッシャー</small>
+  <button id="sound" aria-pressed="false">音 OFF</button>
+  <button id="full">全画面</button>
+</header>
+<main>
+<section class="play" aria-label="プレイ画面">
+  <div class="stage">
+    <canvas id="view" aria-label="盤面。ドラッグか矢印キーで回転、プラスとマイナスで拡大縮小" tabindex="0"></canvas>
+    <button id="center">視点を戻す</button>
+    <button id="lip" aria-pressed="false">手前を拡大</button>
+    <div id="hint">ドラッグで回転・ホイールで拡大</div>
+    <div id="loading" role="status">盤面を準備中…</div>
+  </div>
+  <div class="controls">
+    <label for="aim">投入位置</label>
+    <div class="slider"><button aria-label="左へ" id="left">‹</button><input type="range" id="aim" min="-119" max="119" step="1" value="0"><button aria-label="右へ" id="right">›</button></div>
+    <button id="drop" class="gold" disabled>1枚投入</button>
+  </div>
+</section>
+<aside>
+  <div class="block">
+    <div class="heading"><h2>所持メダル</h2><a href="/#bank">バンクへ ›</a></div>
+    <div class="credit"><strong id="balance">–</strong> 枚</div>
+    <div class="line"><b>今回の結果</b><small>盤面 <span id="count">–</span> 枚</small></div>
+    <div class="numbers"><div>下段へ<strong id="transferred">–</strong></div><div>横穴<strong id="lost">–</strong></div><div>払出<strong id="fallen">–</strong></div></div>
+    <p id="status" role="status"></p>
+    <div id="replay" class="line" hidden><button id="pause">一時停止</button><button id="skip">演出を省略</button></div>
+    <button id="retry" hidden>再確認する</button>
+  </div>
+  <div class="block">
+    <h2>遊び方</h2>
+    <p>位置を決めて1枚投入すると、台が1往復します。上段が引くとメダルが下段に落ち、次の前進で手前を押します。</p>
+    <dl>
+      <div><dt>手前の金色の縁を越えて落下</dt><dd>1枚ずつ</dd></div>
+      <div><dt>左右のピンクの横穴に落下</dt><dd>0枚</dd></div>
+    </dl>
+    <small>結果と盤面は再生前に自動保存されます。途中で広場に戻っても続きから遊べます。</small>
+    <label for="quality" class="line">描画品質<select id="quality"><option value="low" selected>軽量</option><option value="fine">標準</option></select></label>
+    <a class="practice" href="/lab/">実験場で練習する ›</a>
+    <small>練習では所持枚数は変わりません。</small>
+  </div>
+</aside>
+</main>
+</body>
+</html>

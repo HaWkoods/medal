@@ -3,6 +3,34 @@ import os, subprocess, tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
+def export_replay(page,frames):
+    # Render every recorded pose, independent of host rendering speed.
+    from base64 import b64decode
+    dest=Path('screenshots/replay')
+    dest.mkdir(exist_ok=True,parents=True)
+    page.evaluate("""async()=>{
+      const {display}=await import('/lab/render.js')
+      const canvas=document.createElement('canvas')
+      canvas.style.width='872px'
+      canvas.style.height='612px'
+      document.body.appendChild(canvas)
+      const view=display(canvas)
+      view.quality(true)
+      if(canvas.width<738||canvas.height<518)throw Error('Unexpected viewport')
+      window.pose=(f,angle)=>{
+        const poses=new Float32Array(Uint8Array.from(atob(f.poses),c=>c.charCodeAt(0)).buffer)
+        view.resetView()
+        if(angle){view.orbit(85,-60);view.zoom(1.28)}
+        view.update({...f,poses},0)
+        view.render(0)
+        return canvas.toDataURL('image/jpeg',0.94).split(',')[1]
+      }
+    }""")
+    for i,f in enumerate(frames):
+        for angle in [0,1]:
+            jpg=page.evaluate('([f,a])=>window.pose(f,a)',[f,angle])
+            (dest/f'view{angle}-{i:03}.jpg').write_bytes(b64decode(jpg))
+
 def run(browser):
     page=browser.new_page(viewport={'width':1440,'height':940}, locale='ja-JP')
     page.set_default_timeout(30000)
@@ -66,6 +94,53 @@ def run(browser):
     assert not commands,commands
     assert not errors,errors
     print('PASS: lab, medal, worker, pause, insertion, measurement, download, isolated guest')
+    page.add_init_script("""{
+      window.draws=0
+      const gl=WebGL2RenderingContext.prototype
+      const draw=gl.drawElementsInstanced
+      gl.drawElementsInstanced=function(...args){window.draws++;return draw.apply(this,args)}
+    }""")
+    page.set_viewport_size({'width':1440,'height':940})
+    page.locator('.luna-entry').click()
+    expect(page.locator('#drop')).to_be_enabled(timeout=30000)
+    expect(page.locator('#count')).to_have_text('90')
+    expect(page.locator('#balance')).to_have_text('1,000')
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    with page.expect_response('**/api/luna/play') as play:
+        click('drop')
+    assert play.value.ok,play.value.text()[:200]
+    turn=play.value.json()
+    print('LUNA',turn['receipt'])
+    expect(page.locator('#drop')).to_be_enabled(timeout=20000)
+    expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
+    expect(page.locator('#balance')).to_have_text(str(turn['state']['balance']))
+    picture('luna')
+    page.wait_for_function('window.draws>0')
+    idle=page.evaluate("""async()=>{
+      const n=window.draws
+      await new Promise(r=>setTimeout(r,700))
+      return window.draws-n
+    }""")
+    print('LUNA idle draws',idle)
+    assert idle==0
+    if os.getenv('MEDAL_REPLAY')=='1':
+        export_replay(page,turn['frames'])
+    page.reload()
+    expect(page.locator('#count')).to_have_text(str(turn['state']['frame']['count']),timeout=20000)
+    click('right')
+    click('drop')
+    click('pause')
+    expect(page.locator('#pause')).to_have_text('再開')
+    click('skip')
+    expect(page.locator('#drop')).to_be_enabled()
+    page.set_viewport_size({'width':390,'height':840})
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.locator('header a').click()
+    page.goto('http://127.0.0.1:4397/#history')
+    page.locator('select').select_option('luna')
+    expect(page.locator('.rows li')).to_have_count(2)
+    assert not errors,errors
+    print('PASS: double deck, wallet, reload, pause, skip and play history')
     page.close()
 
 if __name__=='__main__':
