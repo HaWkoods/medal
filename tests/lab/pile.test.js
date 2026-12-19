@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import R from '../../apps/lab/node_modules/@dimforge/rapier3d-compat/rapier.mjs'
-import {makeWorld,STEP,HEIGHT,FRONT} from '../../apps/lab/physics.js'
+import {makeWorld,STEP,HEIGHT,FRONT,lip} from '../../apps/lab/physics.js'
 await R.init()
 
 // Keep handles only in the test. No bodies are added in this experiment.
@@ -67,11 +67,25 @@ for(const dt of [STEP,STEP/2]){
     assert.ok(r.rear&&r.lead&&r.lead>r.rear)
   })
 }
+test('斜面の両端が寸法通りに床と出口に一致する',()=>{
+  for(const run of [.22,.45,.6,.76])for(const toe of [0,.018,.03]){
+    const rise=.16
+    const {y,z,angle,length,thickness}=lip(rise,run,toe)
+    for(const sign of [-1,1]){
+      const py=y+Math.cos(angle)*thickness/2+sign*Math.sin(angle)*length/2
+      const pz=z-Math.sin(angle)*thickness/2+sign*Math.cos(angle)*length/2
+      assert.ok(Math.abs(py-(sign<0?toe:rise))<1e-9)
+      assert.ok(Math.abs(pz-(sign<0?FRONT-run:FRONT))<1e-9)
+    }
+  }
+})
 test('同じ初期配置で高さと奥行きを比較',()=>{
-  for(const run of [.45,.50,.56,.6,.65,.7,.76]){
-    for(const rise of [.10,.13,.16,.18,.19,.21,.24]){
-      try {console.log('TRIAL',run,rise,JSON.stringify(stroke(STEP,{run,rise})))}
-      catch(e){console.log('TRIAL',run,rise,e.message)}
+  for(const toe of [0,.012,.018,.025,.032]){
+    for(const run of [.22,.42,.6,.76]){
+      for(const rise of [.12,.16,.20]){
+        try {console.log('TRIAL',toe,run,rise,JSON.stringify(stroke(STEP,{run,rise,toe})))}
+        catch(e){console.log('TRIAL',toe,run,rise,e.message)}
+      }
     }
   }
 })
