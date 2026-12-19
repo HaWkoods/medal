@@ -1,7 +1,8 @@
+import {makeWheel} from './wheel.js'
 import R from './rapier.mjs'
 import {makeWorld,STEP} from './physics.js'
 
-let sim,epoch,paused=true,previous=0,carry=0,timer,peak=0,samples=[],lastPost=0
+let sim,deck,rotor,epoch,paused=true,previous=0,carry=0,timer,peak=0,samples=[],lastPost=0
 function fail(error){
   paused=true
   clearTimeout(timer)
@@ -42,8 +43,17 @@ function handle({data:m}){
   try {
     if(m.kind==='reset'){
       clearTimeout(timer)
-      sim?.dispose()
-      sim=makeWorld(R,m.count)
+      if(m.wheel){
+        rotor?.dispose()
+        rotor=makeWheel(R)
+        sim=rotor
+      }else{
+        if(!m.resume||!deck){
+          deck?.dispose()
+          deck=makeWorld(R,m.count)
+        }
+        sim=deck
+      }
       epoch=m.epoch
       carry=0;peak=0;samples=[]
       report()

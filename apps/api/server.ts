@@ -12,7 +12,7 @@ const files = new Map([
 // Keep the development lab separate from authenticated wallet operations.
 const lab = new Map<string,string>([
   ['/lab/', 'index.html'], ['/lab/style.css','style.css'],
-  ...['main','render','materials','physics','worker','metrics','sound'].map(
+  ...['main','render','materials','physics','worker','metrics','sound','wheel','carousel'].map(
     name => ['/lab/'+name+'.js',name+'.js'] as [string,string]),
   ['/lab/three.module.js','node_modules/three/build/three.module.js'],
   ['/lab/three.core.js','node_modules/three/build/three.core.js'],
