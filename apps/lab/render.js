@@ -1,6 +1,6 @@
 import {carousel} from './carousel.js'
 import * as T from './three.module.js'
-import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL,lip,RISE,RUN} from './physics.js'
+import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL,lip,RISE,RUN,TOE} from './physics.js'
 import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial} from './materials.js'
 
 export function display(canvas) {
@@ -165,7 +165,7 @@ export function display(canvas) {
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
       const {y,z}=dummy.position
       const onLip=z>FRONT-RUN
-      const level=onLip?(z-FRONT+RUN)*RISE/RUN:z<frame.edge?TOP:0
+      const level=onLip?TOE+(z-FRONT+RUN)*(RISE-TOE)/RUN:z<frame.edge?TOP:0
       const gap=Math.max(0,y-level-HEIGHT/2)
       if(z>FRONT||gap>.14||y<level)continue
       dummy.position.y=level+.012

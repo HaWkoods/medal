@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import {HEIGHT} from './physics.js'
+import {HEIGHT,RIM} from './physics.js'
 
 function texture(w,h,draw,color=true){
   const canvas=document.createElement('canvas')
@@ -86,13 +86,13 @@ function stamp(c,reverse,bump){
 }
 export function medalGeometry(segments){
   const t=HEIGHT/2
-  const shape=new T.CylinderGeometry(.486,.486,HEIGHT,segments,3,false)
+  const shape=new T.CylinderGeometry(.5-RIM,.5-RIM,HEIGHT,segments,3,false)
   // The two shoulder rings catch light at grazing angles.
   const {position,normal}=shape.attributes
   for(let k=0;k<4;k++)for(let i=0;i<=segments;i++){
     const n=k*(segments+1)+i,a=i*2*Math.PI/segments
-    const r=(k===0||k===3)?.486:.50
-    position.setXYZ(n,r*Math.sin(a),[t,t-.012,-t+.012,-t][k],r*Math.cos(a))
+    const r=(k===0||k===3)?.5-RIM:.50
+    position.setXYZ(n,r*Math.sin(a),[t,t-RIM,-t+RIM,-t][k],r*Math.cos(a))
     const tilt=[.83,.08,-.08,-.83][k]
     normal.setXYZ(n,Math.sin(a)*Math.cos(tilt),Math.sin(tilt),Math.cos(a)*Math.cos(tilt))
   }

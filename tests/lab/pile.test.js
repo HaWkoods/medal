@@ -5,14 +5,16 @@ import {makeWorld,STEP,HEIGHT,FRONT,lip} from '../../apps/lab/physics.js'
 await R.init()
 
 // Keep handles only in the test. No bodies are added in this experiment.
-function stroke(dt,config){
+function stroke(dt,config,repeat=false){
   const sim=makeWorld(R,100,dt,config)
   const start=new Map(),climbed=new Set(),streak=new Map()
+  const centres=new Set(),sequence=[]
   let crest=0,near=0,rear=null,lead=null,side=0,peak=0,first=null,largest=0,last=0,atPush=0
   try{
     sim.world.forEachRigidBody(b=>{
       if(b.isDynamic()&&b.translation().y<.1)start.set(b.handle,b.translation())
     })
+    assert.equal(start.size,88)
     for(let frame=1;frame<=144;frame++){
       for(let j=0;j<Math.round(1/(60*dt));j++)sim.step()
       const list=[]
@@ -37,7 +39,7 @@ function stroke(dt,config){
         if(dx*dx+dz*dz>=.9**2)continue
         let touching=false
         sim.world.contactPair(a.b.collider(0),b.b.collider(0),m=>{
-          if(m.numSolverContacts()>0)touching=true
+          if(m.numSolverContacts()>0 && Math.abs(m.normal().y)>.55)touching=true
         })
         if(!touching)continue
         const key=a.b.handle+'|'+b.b.handle
@@ -46,6 +48,7 @@ function stroke(dt,config){
         streak.set(key,frames)
         if(frames>=4){
           climbed.add(a.b.handle)
+          if(a.p.z>b.p.z)centres.add(a.b.handle)
           if(first===null)first=frame
         }
       }
@@ -57,7 +60,21 @@ function stroke(dt,config){
       largest=Math.max(largest,s.fallen-last)
       last=s.fallen
     }
-    return {crest:near?+(crest/near).toFixed(3):null,rear,lead,side:+side.toFixed(3),peak,first,climbed:climbed.size,atPush,fallen:last,largest}
+    if(repeat){
+      for(let step=288;step<3456;step++){
+        if(step>=432&&(step-432)%60===0){
+          const n=(step-432)/60
+          assert.ok(sim.drop([0,-2,2,-4,4,-1,1][n%7]))
+        }
+        sim.step()
+        if((step+1)%432===0){
+          const s=sim.snapshot()
+          assert.equal(s.count+s.fallen,s.inserted+100)
+          sequence.push(s.fallen)
+        }
+      }
+    }
+    return {sequence,frontOnTop:centres.size,crest:near?+(crest/near).toFixed(3):null,rear,lead,side:+side.toFixed(3),peak,first,climbed:climbed.size,atPush,fallen:last,largest}
   }finally{sim.dispose()}
 }
 for(const dt of [STEP,STEP/2]){
@@ -79,13 +96,11 @@ test('斜面の両端が寸法通りに床と出口に一致する',()=>{
     }
   }
 })
-test('同じ初期配置で高さと奥行きを比較',()=>{
-  for(const toe of [0,.012,.018,.025,.032]){
-    for(const run of [.22,.42,.6,.76]){
-      for(const rise of [.12,.16,.20]){
-        try {console.log('TRIAL',toe,run,rise,JSON.stringify(stroke(STEP,{run,rise,toe})))}
-        catch(e){console.log('TRIAL',toe,run,rise,e.message)}
-      }
+test('初動と連続駆動',()=>{
+  for(const [toe,run,rise] of [[0,.6,0],[.012,.6,.12],[.012,.76,.16],[.014,.60,.14],[.016,.6,.14],[.018,.6,.16],[.018,.42,.16],[.018,.6,.12]]){
+    for(const dt of [STEP,STEP/2]){
+      try {console.log('TRIAL',toe,run,rise,dt,JSON.stringify(stroke(dt,{run,rise,toe},dt===STEP)))}
+      catch(e){console.log('TRIAL',toe,run,rise,dt,e.message)}
     }
   }
 })
