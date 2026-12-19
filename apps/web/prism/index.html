@@ -33,13 +33,16 @@
           <strong id="danger">OUT 無効</strong>
         </div>
         <div class="stage">
+          <a class="expand" id="expand" href="machine.html" aria-label="抽選機を拡大して1球ずつ試す">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span>拡大</span>
+          </a>
           <canvas id="wheel" aria-label="外周24穴、内周6穴の二重回転盤"></canvas>
           <div id="summary" hidden>
             <strong id="summaryTitle"></strong>
             <div>払出 <b id="payout"></b> 枚</div>
             <small id="difference"></small>
           </div>
-          <div class="shield"  id="shield" hidden>★ ガード</div>
+          <div class="shield" id="shield" hidden>★ ガード</div>
           <div class="callout" id="flash" hidden></div>
         </div>
         <div class="trail">
@@ -90,7 +93,7 @@
     </dl>
     <p>各配当を合算し、投入枚数に比例して払い出します。WIN は払出合計です。外周は各色3穴、OUT 6穴、★3穴。内周は各色1穴と✦1穴です。</p>
     <h3>抽選と記録</h3>
-    <p>初速と射出方向をランダムに決め、球の運動と仕切りの衝突を計算します。残高・過去の結果・表示速度による調整はありません。各穴に均等に入るモデルの払出率は94.53%です。10枚で10万回のシミュレーションでは95.37%でした。</p>
+    <p>初速と射出方向をランダムに決め、球の運動と仕切りの衝突を計算します。残高・過去の結果・表示速度による調整はありません。各穴に均等に入るモデルの払出率は94.53%です。現行の抽選機で10枚ずつ10万回試した払出率は95.92%です。</p>
     <p>開始時に抽選と精算を行います。途中で離れても結果は広場のプレイ記録で確認できます。無料の仮想メダル専用です。換金・景品交換はできません。</p>
   </dialog>
   <noscript>JavaScriptを有効にしてください。</noscript>

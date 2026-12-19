@@ -1,6 +1,6 @@
 import { INNER, OUTER, HOLD, launch, roll } from './physics.js'
 
-export const RULES = 1
+export const RULES = 2
 export const STAKES = [10,20,50,100]
 export const COLORS = ['赤','黄','緑','青','桃']
 export const OUT = 5, GATE = 6, CHOICE = 7

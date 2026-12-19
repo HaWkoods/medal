@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { openStore, Rejected } from '../../packages/ledger/store.ts'
 
 const files = new Map([
-  ['/prism/', 'text/html'], ['/prism/style.css','text/css'], ['/prism/bay.svg','image/svg+xml'],
-  ...['app','game','physics','wheel','sound'].map(name=>['/prism/'+name+'.js','text/javascript'] as [string,string]),
+  ['/prism/machine.html','text/html'], ['/prism/', 'text/html'], ['/prism/style.css','text/css'], ['/prism/bay.svg','image/svg+xml'],
+  ...['app','game','physics','wheel','sound','renderer','geometry','fallback','machine'].map(name=>['/prism/'+name+'.js','text/javascript'] as [string,string]),
   ['/', 'text/html'], ['/style.css','text/css'], ['/app.js','text/javascript'],
   ['/art.js','text/javascript'], ['/icons.js','text/javascript']
 ])

@@ -7,8 +7,8 @@ import {tmpdir} from 'node:os'
 import {server} from '../apps/api/server.ts'
 import {openStore} from '../packages/ledger/store.ts'
 import {play, initial, advance, score, GATE, CHOICE, OUT, RING, INSIDE, RULES} from '../apps/web/prism/game.js'
-import {trace} from '../apps/web/prism/wheel.js'
-import {HOLD} from '../apps/web/prism/physics.js'
+import {trace,position} from '../apps/web/prism/wheel.js'
+import {HOLD,OUTER,INNER,roll,STEP,RADIUS,TAU} from '../apps/web/prism/physics.js'
 
 const out=RING.indexOf(OUT), star=RING.indexOf(GATE), selected=INSIDE.indexOf(CHOICE)
 test('PRISM TIDE • 3球保護、星の上限、内周チョイス、終了条件',()=>{
@@ -52,7 +52,12 @@ test('PRISM TIDE • 500プレイの軌跡と保存結果が一致する',()=>{
     for(const shot of round.shots) {
       const track=trace(shot,inner,clock)
       assert.ok(track&&track.length>2)
-      assert.ok(track.every(p=>Number.isFinite(p.x+p.y+p.z)&&Math.hypot(p.x,p.y)<=(inner?.189:.386)+1e-8))
+      assert.ok(track.every(p=>Number.isFinite(p.x+p.y+p.z)&&Math.hypot(p.x,p.y)<=(inner?INNER:OUTER).wall+1e-8))
+      const t=inner?INNER:OUTER
+      const last=track.at(-1)!
+      const a=(clock+shot.duration)*t.omega+shot.hole*TAU/t.holes
+      assert.ok(last.z+RADIUS<=-t.bevel)
+      assert.ok(Math.hypot(last.x-t.orbit*Math.cos(a),last.y-t.orbit*Math.sin(a))+RADIUS<=t.mouth-t.bevel+1e-10)
       clock+=shot.duration+HOLD
       inner=!inner&&RING[shot.hole]===GATE
       passages+=Number(inner)
@@ -67,7 +72,7 @@ test('PRISM TIDE • 原子的に精算。重複、版違い、改変、競合�
   db.create('guest')
   db.create('someone')
   const cmd={kind:'prism',id:randomUUID(),version:1,rules:RULES,pick:2,stake:10}
-  for(const property of [{prize:9999},{pick:5},{pick:-1},{pick:0.1},{rules:2},{stake:1},{stake:'10'}])
+  for(const property of [{prize:9999},{pick:5},{pick:-1},{pick:0.1},{rules:1},{stake:1},{stake:'10'}])
     assert.throws(()=>db.command('guest',{...cmd,...property}),/invalid/)
   const result=db.command('guest',cmd)
   assert.equal(result.balance,990+result.prism.prize)
@@ -119,4 +124,32 @@ test('PRISM TIDE • 同時送信とサーバー再起動後の結果照会で�
   const lookup={id:cmd.id}
   assert.equal((await api.post('prism/receipt',lookup)).status,401)
   assert.deepEqual(await (await api.post('prism/receipt',lookup,cookie)).json(),record)
+})
+
+test('PRISM TIDE • 穴に沈んだ球が隣の穴で確定し、半速でも同じ軌道になる',()=>{
+  const start=.468045542947948
+  const input=[4.571595702202379,1.431739835180342]
+  const shot={input,...roll(OUTER,input,start)}
+  const f=trace(shot,false,start)!
+  const dip=f.findIndex(p=>p.opening>=0 && p.opening!==shot.hole && p.z<RADIUS-.004)
+  const lift=f.findIndex((p,i)=>i>dip && p.z>RADIUS+.003)
+  assert.ok(dip>0&&lift>dip&&lift<f.length-1)
+  assert.ok(f.slice(dip,lift).some(p=>p.kind==='divider'||p.kind==='lip'))
+  assert.equal(f.at(-1)!.opening,shot.hole)
+  assert.equal(f.length,Math.round(shot.duration/STEP)+1)
+  const t=f[dip].t
+  assert.deepEqual(position(f,t,false),position(f,2*t*.5,false))
+  const middle=position(f,t+STEP/2,false)
+  assert.ok(Math.abs(middle.z-(f[dip].z+f[dip+1].z)*.5)<1e-10)
+  assert.equal(trace({...shot,hole:(shot.hole+1)%24},false,start),null)
+})
+
+test('PRISM TIDE • 射出方位を1穴ずらしても同じ時間で隣に入る',()=>{
+  for(const track of [OUTER,INNER]){
+    const a=roll(track,[.765,track.min+.08],1.77)
+    const b=roll(track,[.765+TAU/track.holes,track.min+.08],1.77)
+    assert.equal((a.hole+1)%track.holes,b.hole)
+    assert.equal(a.duration,b.duration)
+  }
+  assert.throws(()=>roll(OUTER,[0,NaN],0),/launch/)
 })

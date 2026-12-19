@@ -41,6 +41,35 @@ def check(browser, url):
           return last.bottom<=deck.top && play.top>=deck.top && play.right<=deck.right &&
             play.left>=bounds('#practice').right && bounds('#bets button:last-child').right<=deck.right
         }"""), (w,h)
+    page.click('#expand')
+    expect(page.locator('#wheel')).to_have_attribute('data-renderer','webgl2')
+    page.click('#speed')
+    page.click('#start')
+    expect(page.locator('#read')).to_contain_text('抽選中')
+    page.click('#pause')
+    expect(page.locator('#pause')).to_have_text('再開')
+    page.evaluate("""()=>{
+        const bar=document.getElementById('seek')
+        bar.value=Number(bar.max)-.075
+        bar.dispatchEvent(new Event('input'))
+    }""")
+    shot('machine-rim')
+    page.click('#pause')
+    expect(page.locator('#read')).to_contain_text('入賞')
+    outcome=page.locator('#read').inner_text()
+    page.click('#speed')
+    page.click('#repeat')
+    page.click('#pause')
+    shot('machine')
+    page.locator('#seek').press('End')
+    expect(page.locator('#read')).to_have_text(outcome)
+    assert not commands
+    page.set_viewport_size({'width':360,'height':800})
+    shot('machine-portrait')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.set_viewport_size({'width':1280,'height':720})
+    page.click('.back')
+    expect(page.locator('#balance')).to_have_text('1,000')
     page.click('#help')
     expect(page.locator('dialog')).to_be_visible()
     page.keyboard.press('Escape')
@@ -111,7 +140,7 @@ if __name__=='__main__':
             env={**os.environ,'MEDAL_DB':str(Path(tmp)/'test.sqlite'),'PORT':'4394'})
         try:
             assert b'4394' in app.stdout.readline()
-            browser=p.chromium.launch(channel=os.getenv('MEDAL_CHROME'))
+            browser=p.chromium.launch(channel=os.getenv('MEDAL_CHROME'),args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
             check(browser,'http://127.0.0.1:4394/')
             browser.close()
         finally:
