@@ -227,13 +227,14 @@ export function display(canvas,invalidate=()=>{}) {
   }
   const dummy=new T.Object3D()
   let wheel,rolling=false,close=false,tier,previous
-  let detail=false,low=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
+  let detail=false,low=false,fast=false,moving=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
   const boardPitch=()=>tier?.55:.8
   function project(){
     const size=canvas.getBoundingClientRect()
     if(!size.width||!size.height)return
     camera.aspect=size.width/size.height
-    renderer.setPixelRatio(low?Math.min(.85,740/size.width):Math.min(devicePixelRatio,1.75))
+    const width=fast&&moving?540:740
+    renderer.setPixelRatio(low?Math.min(.85,width/size.width):Math.min(devicePixelRatio,1.75))
     renderer.setSize(size.width,size.height,false)
     camera.updateProjectionMatrix()
     invalidate()
@@ -325,8 +326,14 @@ export function display(canvas,invalidate=()=>{}) {
   project()
   return {render,update,orbit,resetView,
     zoom:n=>{zoom=clamp(zoom*n,.75,1.85)},
-    quality:value=>{
+    moving:value=>{
+      if(moving===value)return
+      moving=value
+      if(fast)project()
+    },
+    quality:(value,speed=false)=>{
       low=value
+      fast=speed
       mesh.geometry=low?lite:high
       mesh.material=low?liteMats:mats
       for(const [combined,parts] of switches){

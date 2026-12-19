@@ -109,12 +109,15 @@ def run(browser):
         assert 'receipt' in packets[-1],packets[-1].get('error')
         return packets
     picture('dense')
+    page.locator('#quality').select_option('fast')
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(739|740)$'))
     with page.expect_response('**/api/luna/play') as play:
         click('drop')
     click('right')
     click('drop')
     click('left')
     click('drop')
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(539|540)$'))
     packets=stream(play.value)
     turn=packets[-1]
     print('LUNA',turn['receipt'],len(packets))
@@ -125,6 +128,7 @@ def run(browser):
     expect(page.locator('#spent')).to_have_text('3')
     expect(page.locator('#transferred')).to_have_text(str(turn['receipt']['transfer']))
     expect(page.locator('#balance')).to_have_text(f"{turn['state']['balance']:,}")
+    expect(page.locator('#view')).to_have_attribute('width',re.compile('^(739|740)$'))
     picture('luna')
     assert page.evaluate("window.draws>0")
     idle=page.evaluate("""async()=>{

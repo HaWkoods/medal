@@ -50,6 +50,7 @@ function repaint(){
   if(!raf&&!failed)raf=requestAnimationFrame(()=>{
     raf=0
     if(!scene||!frame||failed)return
+    scene.moving(Boolean(turn&&!turn.paused))
     scene.update(frame,Number(aim.value)/20)
     scene.render(0)
   })
@@ -222,6 +223,7 @@ $('pause').onclick=()=>{
   stopHold()
   turn.paused=!turn.paused
   if(!turn.paused)present(turn)
+  repaint()
   controls()
 }
 $('skip').onclick=()=>{
@@ -250,7 +252,7 @@ function camera(focus){
 }
 $('center').onclick=()=>camera(false)
 $('lip').onclick=()=>camera($('lip').getAttribute('aria-pressed')==='false')
-$('quality').onchange=()=>{scene?.quality($('quality').value==='low');repaint()}
+$('quality').onchange=()=>{localStorage.lunaQuality=$('quality').value;scene?.quality($('quality').value!=='fine',$('quality').value==='fast');repaint()}
 canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId)
   drag=[e.clientX,e.clientY]
@@ -302,7 +304,8 @@ async function boot(){
   try{
     const {display}=await import('./render.js')
     scene=display(canvas,repaint)
-    scene.quality($('quality').value==='low')
+    if(['fine','low','fast'].includes(localStorage.lunaQuality))$('quality').value=localStorage.lunaQuality
+    scene.quality($('quality').value!=='fine',$('quality').value==='fast')
     await sync()
   }catch(err){console.error(err);fail()}
 }

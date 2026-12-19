@@ -136,6 +136,7 @@ function animate(t){
     if(lastTick && !stopped()) intervals.push(delta)
     lastTick=t
     dirty=false;painted=frame;lastPaint=t
+    scene.moving?.(!stopped())
     scene.update(frame,Number($('aim').value))
     scene.render(spin?Math.min(delta/1000,.05):0)
     if(bench){
@@ -201,7 +202,7 @@ $('preset').onchange=$('reset').onclick=()=>{if(inspect)mode('board');reset()}
 const stopHold=bindDrop($('drop'),drop,()=>!wheel&&!stopped()&&!bench)
 $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)
-$('quality').onchange=()=>{scene.quality($('quality').value==='low');clearWindow()}
+$('quality').onchange=()=>{localStorage.lunaQuality=$('quality').value;scene.quality($('quality').value!=='fine',$('quality').value==='fast');clearWindow()}
 function camera(focus){
   dirty=true
   closeView=focus
@@ -280,7 +281,8 @@ async function boot(){
     if(!canvas.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'}))
       return fail('WebGL 2 が使えるブラウザとグラフィック設定で開いてください。')
     scene=display(canvas,()=>{dirty=true})
-    scene.quality($('quality').value==='low')
+    if(['fine','low','fast'].includes(localStorage.lunaQuality))$('quality').value=localStorage.lunaQuality
+    scene.quality($('quality').value!=='fine',$('quality').value==='fast')
     worker=new Worker('./worker.js',{type:'module'})
     worker.onmessage=receive
     worker.onerror=()=>fail('物理エンジンを読み込めません。npm run setup:lab を実行して再読み込みしてください。')

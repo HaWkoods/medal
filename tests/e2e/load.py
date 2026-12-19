@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         assert b'4396' in app.stdout.readline()
         browser=p.chromium.launch(channel=os.getenv('MEDAL_CHROME'),args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
         previous=Path('.previous/apps/lab/render.js')
-        cases=[('current',144,'low'),('current',90,'low'),('current',100,'low'),('current',100,'fine')]
+        cases=[('current',144,'low'),('current',144,'fast'),('current',90,'low'),('current',100,'low'),('current',100,'fine')]
         if previous.exists():
             cases.insert(0,('previous',144,'low'))
         for renderer,count,quality in cases:
