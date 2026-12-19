@@ -1,13 +1,13 @@
 import {carousel} from './carousel.js'
 import * as T from './three.module.js'
-import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP} from './physics.js'
+import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL} from './physics.js'
 import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial} from './materials.js'
 
 export function display(canvas) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(34,1,.05,120)
   scene.environment=reflections()
-  scene.environmentIntensity=1.25
+  scene.environmentIntensity=1.04
   const board=new T.Group()
   scene.add(board)
   const metal=(color,metalness=.64,roughness=.3)=>new T.MeshStandardMaterial({color,metalness,roughness})
@@ -18,6 +18,7 @@ export function display(canvas) {
   const cube=new T.BoxGeometry()
   function box(x,y,z,w,h,d,mat,parent=board){
     const mesh=new T.Mesh(cube,mat)
+    mesh.receiveShadow=true
     mesh.position.set(x,y,z)
     mesh.scale.set(w,h,d)
     parent.add(mesh)
@@ -85,32 +86,48 @@ export function display(canvas) {
   }
   const rail=new T.Group()
   board.add(rail)
-  box(0,2.01,-4.18,1.21,.085,1.39,black,rail)
+  // Use the same reference point and incline as the guided coin.
+  rail.rotation.x=RAIL.angle
+  rail.position.set(0,RAIL.y,RAIL.z)
+  box(0,-HEIGHT/2-.044,-.84,1.21,.088,1.68,black,rail)
   for(const s of [-1,1]){
-    box(s*.577,2.16,-4.18,.12,.34,1.46,brass,rail)
-    box(s*.577,2.33,-4.18,.075,.055,1.46,warm,rail)
+    box(s*.578,.066,-.84,.12,.31,1.68,brass,rail)
+    box(s*.578,.23,-.84,.075,.04,1.68,warm,rail)
   }
-  box(0,2.032,-3.47,1.04,.06,.06,warm,rail)
-  box(0,2.012,-4.06,.08,.026,1,glow,rail)
+  box(0,-.094,.005,1.04,.07,.04,warm,rail)
+  box(0,-.048,-.84,.08,.004,1.6,glow,rail)
   const marker=new T.Mesh(new T.ConeGeometry(.17,.32,4),warm)
-  marker.rotation.z=Math.PI;marker.position.set(0,2.59,-3.49);rail.add(marker)
+  marker.rotation.z=Math.PI;marker.position.set(0,.5,0);rail.add(marker)
   // A single instanced mesh shares the three materials and the same pose buffer.
   const mats=medalMaterials()
   const mesh=new T.InstancedMesh(medalGeometry(40),mats,CAP)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.castShadow=mesh.receiveShadow=true
   mesh.frustumCulled=false;mesh.count=0;board.add(mesh)
   const solo=new T.Mesh(medalGeometry(160),mats)
   solo.visible=false;scene.add(solo)
   const patch=document.createElement('canvas')
   patch.width=patch.height=64
-  const ctx=patch.getContext('2d'),fade=ctx.createRadialGradient(32,32,12,32,32,32)
-  fade.addColorStop(0,'#05071db0');fade.addColorStop(.6,'#04001e80');fade.addColorStop(1,'#00000000')
+  const ctx=patch.getContext('2d'),fade=ctx.createRadialGradient(32,32,17,32,32,32)
+  fade.addColorStop(0,'#030518ee');fade.addColorStop(.55,'#020414b0');fade.addColorStop(1,'#00000000')
   ctx.fillStyle=fade;ctx.fillRect(0,0,64,64)
-  const shadows=new T.InstancedMesh(new T.PlaneGeometry(1.32,1.32).rotateX(-Math.PI/2),
+  const shadows=new T.InstancedMesh(new T.PlaneGeometry(1.25,1.25).rotateX(-Math.PI/2),
     new T.MeshBasicMaterial({map:new T.CanvasTexture(patch),transparent:true,depthWrite:false}),CAP)
   shadows.frustumCulled=false;shadows.count=0;board.add(shadows)
   scene.add(new T.HemisphereLight(0xfff3e7,0x7969ce,1.05))
-  for(const [x,y,z,col,power] of [[-6,8,6,0xffeacb,2.85],[6,5,-6,0xadceff,2.3],[1,2,9,0xffe6c1,.75]]){
+  // One fixed key casts short shadows even onto neighbouring medals.
+  const key=new T.DirectionalLight(0xffeacb,3.2)
+  key.position.set(-6,10,5)
+  key.castShadow=true
+  Object.assign(key.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:26})
+  key.shadow.camera.updateProjectionMatrix()
+  key.shadow.mapSize.set(1024,1024)
+  key.shadow.normalBias=.008
+  key.shadow.bias=-.00015
+  scene.add(key)
+  renderer.shadowMap.type=T.PCFShadowMap
+  renderer.shadowMap.enabled=true
+  for(const [x,y,z,col,power] of [[6,5,-6,0xadceff,1.87],[1,2,9,0xffe6c1,.75]]){
     const light=new T.DirectionalLight(col,power);light.position.set(x,y,z);scene.add(light)
   }
   for(const x of [-6,6]){
@@ -134,7 +151,7 @@ export function display(canvas) {
       return
     }
     pusher.position.z=frame.edge
-    rail.position.x=x
+    rail.position.x=frame.feedingX??x
     mesh.count=frame.count
     let count=0
     for(let i=0;i<frame.count;i++){
@@ -142,10 +159,16 @@ export function display(canvas) {
       dummy.quaternion.fromArray(frame.poses,i*7+3)
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
       const {y,z}=dummy.position
-      if(z>FRONT||y>TOP+.9||y<0||low)continue
-      dummy.position.y=(z<frame.edge?TOP:0)+.018
+      const level=z<frame.edge?TOP:0
+      const gap=Math.max(0,y-level-HEIGHT/2)
+      if(z>FRONT||gap>.14||y<level)continue
+      dummy.position.y=level+.012
+      dummy.position.x+=.025
+      dummy.position.z-=.025
+      dummy.scale.setScalar(1-gap*3)
       dummy.quaternion.identity()
       dummy.updateMatrix();shadows.setMatrixAt(count++,dummy.matrix)
+      dummy.scale.setScalar(1)
     }
     mesh.instanceMatrix.needsUpdate=true
     shadows.count=count;shadows.instanceMatrix.needsUpdate=true
@@ -162,6 +185,7 @@ export function display(canvas) {
       camera.position.set(d*Math.cos(pitch)*Math.sin(side),.62+d*Math.sin(pitch),d*Math.cos(pitch)*Math.cos(side))
       camera.lookAt(0,.62,0)
     }
+    renderer.shadowMap.enabled=!detail&&!rolling&&!low
     renderer.render(scene,camera)
   }
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
