@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LUNA PIER | 3Dメダル実験場</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<header>
+  <a href="/#home" aria-label="ゲーム広場へ戻る">‹ <span>広場へ</span></a>
+  <h1>3Dメダル実験場</h1>
+  <small>所持メダルは変わりません</small>
+  <button id="sound" aria-pressed="false">音 OFF</button>
+  <button id="full">全画面</button>
+</header>
+<main>
+<section class="play">
+  <div class="stage">
+    <canvas id="view" aria-label="3D筐体。ドラッグまたは矢印キーで回転、プラスとマイナスで拡大縮小" tabindex="0"></canvas>
+    <div class="switch"><button id="board" aria-pressed="true">盤面</button><button id="inspect" aria-pressed="false">メダル単体</button></div>
+    <button id="center">視点を戻す</button>
+    <div id="hint">ドラッグで回転・ホイールで拡大</div>
+    <div id="loading" role="status">3D筐体を準備中…</div>
+  </div>
+  <div class="controls">
+    <label for="aim">投入位置</label>
+    <div class="slider"><button aria-label="左へ" id="left">‹</button><input type="range" id="aim" min="-5.95" max="5.95" step="0.05" value="0"><button aria-label="右へ" id="right">›</button></div>
+    <button id="drop" class="gold">1枚投入</button>
+  </div>
+</section>
+<aside>
+  <div class="block">
+    <div class="heading"><h2>盤面設定</h2><button id="pause">一時停止</button></div>
+    <div class="numbers"><div>盤面<strong id="count">–</strong></div><div>投入<strong id="inserted">–</strong></div><div>落下<strong id="fallen">–</strong></div></div>
+    <label for="preset">初期枚数</label>
+    <div class="line">
+      <select id="preset"><option value="1">1 枚</option><option selected value="100">100 枚</option><option value="500">500 枚</option><option value="1000">1,000 枚</option></select>
+      <button id="reset">リセット</button>
+    </div>
+    <small>枚数変更で盤面を初期化します。500枚以上は高負荷です。</small>
+    <label class="line" for="quality">描画品質<select id="quality"><option value="fine">標準</option><option value="low">軽量</option></select></label>
+  </div>
+  <div class="block">
+    <h2>動作計測</h2>
+    <dl>
+      <div><dt>描画速度</dt><dd id="fps">–</dd></div>
+      <div><dt>物理処理 / ステップ</dt><dd id="cost">–</dd></div>
+      <div><dt>実時間比</dt><dd id="ratio">–</dd></div>
+    </dl>
+    <button id="bench">10秒間 計測する</button>
+    <small id="help">選択中の初期枚数から再開し、操作なしで計測します。</small>
+    <div id="report" hidden><p id="result"></p><button id="save">結果をJSONで保存</button></div>
+  </div>
+  <p id="status" role="status"></p>
+</aside>
+</main>
+</body>
+</html>

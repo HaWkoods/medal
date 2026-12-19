@@ -1,0 +1,64 @@
+"""Smoke test the actual WebGL/WASM app in isolation from the main ledger."""
+import os, subprocess, tempfile
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+
+def run(browser):
+    page=browser.new_page(viewport={'width':1440,'height':940}, locale='ja-JP')
+    page.set_default_timeout(30000)
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda m:print('WEB',m.text[:300]) if m.type in ['warning','error'] else None)
+    commands=[]
+    page.on('request',lambda r:commands.append(r.url) if '/api/command' in r.url else None)
+    page.goto('http://127.0.0.1:4397/')
+    expect(page.locator('.balance')).to_contain_text('1,000')
+    page.locator('.lab-entry').click()
+    def click(key):
+        page.locator('#'+key).click()
+    def picture(name):
+        if os.getenv('MEDAL_SCREENSHOTS'):
+            page.screenshot(path='screenshots/lab-'+name+'.png',full_page=True,timeout=30000)
+    expect(page.locator('#loading')).to_be_hidden(timeout=30000)
+    click('pause')
+    picture('main')
+    click('inspect')
+    picture('coin')
+    click('board')
+    click('pause')
+    click('right')
+    click('drop')
+    expect(page.locator('#inserted')).to_have_text('1',timeout=12000)
+    page.locator('#preset').select_option('1')
+    expect(page.locator('#count')).to_have_text('1',timeout=12000)
+    page.locator('#quality').select_option('low')
+    click('bench')
+    expect(page.locator('#save')).to_be_visible(timeout=35000)
+    with page.expect_download() as download:
+        click('save')
+    import json
+    result=json.loads(download.value.path().read_text())
+    print('REPORT',result)
+    assert result['initial']==1 and result['seconds']>=10 and result['physicsStepMs']['samples']>0
+    page.set_viewport_size({'width':390,'height':840})
+    picture('mobile')
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    page.locator('header a').click()
+    expect(page.locator('.balance')).to_contain_text('1,000')
+    assert not commands,commands
+    assert not errors,errors
+    print('PASS: lab, medal, worker, pause, insertion, measurement, download, isolated guest')
+    page.close()
+
+if __name__=='__main__':
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+        app=subprocess.Popen(['node','apps/api/server.ts','--fixtures'],stdout=subprocess.PIPE,
+            env={**os.environ,'MEDAL_DB':str(Path(tmp)/'test.sqlite'),'PORT':'4397'})
+        try:
+            assert b'4397' in app.stdout.readline()
+            browser=p.chromium.launch(channel=os.getenv('MEDAL_CHROME'),args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+            run(browser)
+            browser.close()
+        finally:
+            app.terminate()
+            app.wait(timeout=5)
