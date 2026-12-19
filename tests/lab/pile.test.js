@@ -8,7 +8,7 @@ await R.init()
 function stroke(dt,config){
   const sim=makeWorld(R,100,dt,config)
   const start=new Map(),climbed=new Set(),streak=new Map()
-  let rear=null,lead=null,side=0,peak=0,first=null,largest=0,last=0,atPush=0
+  let crest=0,near=0,rear=null,lead=null,side=0,peak=0,first=null,largest=0,last=0,atPush=0
   try{
     sim.world.forEachRigidBody(b=>{
       if(b.isDynamic()&&b.translation().y<.1)start.set(b.handle,b.translation())
@@ -21,6 +21,7 @@ function stroke(dt,config){
         if(!a)return
         const p=b.translation()
         if(p.z>=FRONT||p.y<0)return
+        if(p.z>4.78&&p.z<4.84){crest+=p.y;near++}
         if(p.z-a.z>.05){
           if(a.z< -2&&rear===null)rear=frame
           if(a.z>3&&lead===null)lead=frame
@@ -56,7 +57,7 @@ function stroke(dt,config){
       largest=Math.max(largest,s.fallen-last)
       last=s.fallen
     }
-    return {rear,lead,side:+side.toFixed(3),peak,first,climbed:climbed.size,atPush,fallen:last,largest}
+    return {crest:near?+(crest/near).toFixed(3):null,rear,lead,side:+side.toFixed(3),peak,first,climbed:climbed.size,atPush,fallen:last,largest}
   }finally{sim.dispose()}
 }
 for(const dt of [STEP,STEP/2]){
@@ -66,13 +67,11 @@ for(const dt of [STEP,STEP/2]){
     assert.ok(r.rear&&r.lead&&r.lead>r.rear)
   })
 }
-test('同じ初期配置で勾配と摩擦を比較',()=>{
-  for(const friction of [.25,.44]){
-    for(const rim of [0,.016,.032]){
-      for(const [run,rise] of [[.76,0],[.76,.19],[.45,.16],[.35,.19],[.28,.18],[.32,.24],[.2,.2]]){
-        try {console.log('TRIAL',friction,rim,run,rise,JSON.stringify(stroke(STEP,{run,rise,rim,friction})))}
-        catch(e){console.log('TRIAL',friction,rim,run,rise,e.message)}
-      }
+test('同じ初期配置で高さと奥行きを比較',()=>{
+  for(const run of [.45,.50,.56,.6,.65,.7,.76]){
+    for(const rise of [.10,.13,.16,.18,.19,.21,.24]){
+      try {console.log('TRIAL',run,rise,JSON.stringify(stroke(STEP,{run,rise})))}
+      catch(e){console.log('TRIAL',run,rise,e.message)}
     }
   }
 })

@@ -12,13 +12,13 @@ export const BLOCK=-4.2
 export const WIDTH=13.1
 export const RIM=.016
 export const RISE=.19
-export const RUN=.35
+export const RUN=.56
 export function lip(rise=RISE,run=RUN){
   const angle=Math.atan2(rise,run),thickness=.06
   return {angle,thickness,length:Math.hypot(RUN,rise),
     y:(rise-thickness*Math.cos(angle))/2,z:FRONT-(run-thickness*Math.sin(angle))/2}
 }
-export const settings={mass:.008,friction:.25,bounce:.055,deckFriction:.71,deckBounce:.04}
+export const settings={mass:.008,friction:.44,bounce:.055,deckFriction:.52,deckBounce:.04}
 // A driven guide holds the coin until its centre reaches the lip.
 export const RAIL={y:2.10,z:-3.53,angle:Math.atan(.125),travel:1.12,seconds:.15,speed:8.8}
 const slope=Math.tan(RAIL.angle)

@@ -1,6 +1,6 @@
 import {carousel} from './carousel.js'
 import * as T from './three.module.js'
-import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL} from './physics.js'
+import {WIDTH,TOP,FRONT,BACK,BLOCK,CAP,HEIGHT,RAIL,lip,RISE,RUN} from './physics.js'
 import {reflections,medalGeometry,medalMaterials,marquee,deckMaterial} from './materials.js'
 
 export function display(canvas) {
@@ -35,7 +35,12 @@ export function display(canvas) {
   // Deck, separate brass lip, and the dark return chute.
   box(0,-.42,(FRONT+BACK)/2,WIDTH,.8,FRONT-BACK,navy)
   box(0,-.01,(FRONT+BACK)/2,WIDTH,.02,FRONT-BACK,deckMaterial())
-  box(0,-.09,FRONT,WIDTH,.18,.03,brass)
+  // Share the sloping face and crest with the rigid body.
+  const ramp=lip()
+  const trim=box(0,ramp.y,ramp.z,WIDTH,ramp.thickness,ramp.length,brass)
+  trim.rotation.x=-ramp.angle
+  box(0,(RISE-.2)/2,FRONT-.018,WIDTH,RISE+.16,.036,navy)
+  box(0,RISE-.08,FRONT+.002,WIDTH,.019,.01,warm)
   box(0,-.24,FRONT,WIDTH,.035,.03,warm)
   box(0,-1.59,5.6,WIDTH,.4,2.45,black)
   box(0,-1.04,6.6,14.3,.98,.58,navy)
@@ -135,7 +140,7 @@ export function display(canvas) {
     light.position.set(x,2.3,.6);board.add(light)
   }
   const dummy=new T.Object3D()
-  let wheel,rolling=false
+  let wheel,rolling=false,close=false
   let detail=false,low=false,side=0,pitch=.8,turn=0,tilt=1.14,zoom=1
   function project(){
     const size=canvas.getBoundingClientRect()
@@ -159,14 +164,15 @@ export function display(canvas) {
       dummy.quaternion.fromArray(frame.poses,i*7+3)
       dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)
       const {y,z}=dummy.position
-      const level=z<frame.edge?TOP:0
+      const onLip=z>FRONT-RUN
+      const level=onLip?(z-FRONT+RUN)*RISE/RUN:z<frame.edge?TOP:0
       const gap=Math.max(0,y-level-HEIGHT/2)
       if(z>FRONT||gap>.14||y<level)continue
       dummy.position.y=level+.012
       dummy.position.x+=.025
-      dummy.position.z-=.025
+      if(!onLip)dummy.position.z-=.025
       dummy.scale.setScalar(1-gap*3)
-      dummy.quaternion.identity()
+      dummy.rotation.set(onLip?-ramp.angle:0,0,0)
       dummy.updateMatrix();shadows.setMatrixAt(count++,dummy.matrix)
       dummy.scale.setScalar(1)
     }
@@ -181,9 +187,10 @@ export function display(canvas) {
       camera.position.set(0,0,2.45/Math.min(1,camera.aspect)/zoom)
       camera.lookAt(0,0,0)
     }else{
-      const d=(rolling?Math.max(27,27/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
-      camera.position.set(d*Math.cos(pitch)*Math.sin(side),.62+d*Math.sin(pitch),d*Math.cos(pitch)*Math.cos(side))
-      camera.lookAt(0,.62,0)
+      const d=(rolling?Math.max(27,27/camera.aspect):close?Math.max(9,8/camera.aspect):Math.max(25.7,32/camera.aspect))/zoom
+      const y=close?.12:.62,z=close?FRONT-1.45:0
+      camera.position.set(d*Math.cos(pitch)*Math.sin(side),y+d*Math.sin(pitch),z+d*Math.cos(pitch)*Math.cos(side))
+      camera.lookAt(0,y,z)
     }
     renderer.shadowMap.enabled=!detail&&!rolling&&!low
     renderer.render(scene,camera)
@@ -191,9 +198,13 @@ export function display(canvas) {
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
   function orbit(dx,dy){
     if(detail){turn+=dx*.012;tilt=clamp(tilt+dy*.012,-Math.PI,Math.PI)}
-    else {side=clamp(side-dx*.005,-.72,.72);pitch=clamp(pitch+dy*.004,.4,1.33)}
+    else {side=clamp(side-dx*.005,-.72,.72);pitch=clamp(pitch+dy*.004,close?.17:.4,1.33)}
   }
-  function resetView(){side=0;pitch=rolling?1.14:.8;turn=0;tilt=1.14;zoom=1}
+  function resetView(focus=false){
+    close=focus&&!rolling&&!detail
+    side=close?-.29:0;pitch=rolling?1.14:close?.34:.8
+    turn=0;tilt=1.14;zoom=1
+  }
   new ResizeObserver(project).observe(canvas)
   project()
   return {render,update,orbit,resetView,

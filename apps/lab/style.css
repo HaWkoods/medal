@@ -83,3 +83,9 @@ dd{font-weight:650;color:var(--blue);font-variant-numeric:tabular-nums}
   .switch{left:6px}
   #center{right:6px}
 }
+#lip{position:absolute;bottom:14px;right:20px;background:#11162ce6;font-size:13px}
+#lip[aria-pressed=true]{color:var(--blue);border-color:var(--blue)}
+@media(max-width:590px){
+  #lip{bottom:8px;right:10px;font-size:12px}
+  #lip:not([hidden])+#hint{left:8px;transform:none;max-width:calc(100% - 115px);white-space:normal;font-size:11px}
+}
