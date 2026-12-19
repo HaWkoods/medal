@@ -4,7 +4,7 @@ import {STEP} from './physics.js'
 
 const $=id=>document.getElementById(id)
 const canvas=$('view')
-let wheel=false,scene,worker,frame,epoch=0,ready=false,halt=false,inspect=false,sound=false,failed=false
+let closeView=false,wheel=false,scene,worker,frame,epoch=0,ready=false,halt=false,inspect=false,sound=false,failed=false
 let mark=0,lastTime=0,lastTick=0,samples=[],intervals=[],bench=null,result=null,engine
 let spin=!matchMedia('(prefers-reduced-motion: reduce)').matches
 const message=s=>{$('status').textContent=s}
@@ -13,7 +13,7 @@ const stopped=()=>halt||inspect||document.hidden
 const preset=()=>Number($('preset').value)
 function controls(){
   const locked=!!bench||!ready||failed
-  for(const name of ['pause','drop','aim','left','right','reset','preset','quality','inspect','board','center','wheel'])
+  for(const name of ['pause','drop','aim','left','right','reset','preset','quality','inspect','board','center','wheel','lip'])
     $(name).disabled=locked
   for(const name of ['drop','aim','left','right'])$(name).disabled=locked||inspect||halt
   const ended=wheel&&(frame?.pocket||frame?.timeout)
@@ -23,6 +23,9 @@ function controls(){
   }
   $('pause').disabled=locked||inspect||!!ended
   $('wheel').setAttribute('aria-pressed',String(wheel))
+  $('lip').hidden=wheel||inspect
+  $('lip').setAttribute('aria-pressed',String(closeView))
+  $('lip').textContent=closeView?'全体を表示':'手前を拡大'
   $('deck-options').hidden=wheel
   $('wheel-state').hidden=!wheel
   $('settings').textContent=wheel?'ボール抽選':'盤面設定'
@@ -69,6 +72,7 @@ function mode(kind){
   const wasWheel=wheel
   wheel=kind==='wheel'
   inspect=kind==='inspect'
+  closeView=false
   scene.mode(kind)
   if(wasWheel!==wheel){
     epoch++;ready=false;frame=null;halt=false
@@ -106,7 +110,7 @@ function complete(t){
   const ratio=(frame.time-bench.time)/elapsed
   const render=stats(bench.frames),physics=stats(bench.samples)
   const settings={width:canvas.width,height:canvas.height,quality:$('quality').value}
-  result={version:'0.3.1',engine,measuredAt:new Date().toISOString(),initial:preset(),
+  result={version:'0.3.2',engine,measuredAt:new Date().toISOString(),initial:preset(),
     seconds:elapsed,simulatedSeconds:frame.time-bench.time,stepSeconds:STEP,realTimeRatio:ratio,
     framesPerSecond:bench.frames.length/elapsed,frameMs:render,physicsStepMs:physics,
     remaining:frame.count,inserted:frame.inserted,fallen:frame.fallen,...settings,
@@ -183,7 +187,13 @@ $('drop').onclick=drop
 $('left').onclick=()=>input(Number($('aim').value)-.45)
 $('right').onclick=()=>input(Number($('aim').value)+.45)
 $('quality').onchange=()=>{scene.quality($('quality').value==='low');clearWindow()}
-$('center').onclick=()=>{scene.resetView();spin=!matchMedia('(prefers-reduced-motion: reduce)').matches}
+function camera(focus){
+  closeView=focus
+  scene.resetView(focus)
+  controls()
+}
+$('lip').onclick=()=>camera(!closeView)
+$('center').onclick=()=>{camera(false);spin=!matchMedia('(prefers-reduced-motion: reduce)').matches}
 $('sound').onclick=()=>{
   try{
     enable(!sound);sound=!sound
@@ -204,7 +214,7 @@ $('bench').onclick=()=>{
   if(bench)return stopBench('計測を中止しました。')
   result=null;$('report').hidden=true
   bench={start:0,samples:[],frames:[]}
-  scene.resetView()
+  camera(false)
   reset()
 }
 $('save').onclick=()=>{
