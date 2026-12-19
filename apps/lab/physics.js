@@ -4,10 +4,10 @@ export const HEIGHT=.096
 export const CAP=1100
 export const LIMIT=5.95
 export const BACK=-5.55
-export const FRONT=5.2
+export const FRONT=4.90
 export const TOP=.60
 export const G=392.4
-export const edge=t=>-3.04-1.08*Math.cos(2*Math.PI*t/3.6)
+export const edge=t=>-2.60-1.52*Math.cos(2*Math.PI*t/3.6)
 export const BLOCK=-4.2
 export const WIDTH=13.1
 export const settings={mass:.008,friction:.34,bounce:.13}
@@ -40,7 +40,7 @@ export function makeWorld(R,count,dt=STEP) {
   function add(pos,launch=false) {
     const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z)
       .setLinearDamping(.17).setAngularDamping(.9).setCcdEnabled(launch))
-    const shape=R.ColliderDesc.cylinder(HEIGHT/2,.5).setMass(settings.mass)
+    const shape=R.ColliderDesc.cylinder(HEIGHT/2,.5).setContactSkin(.005).setMass(settings.mass)
       .setFriction(settings.friction).setRestitution(settings.bounce)
     world.createCollider(shape,body)
     if(launch) {
