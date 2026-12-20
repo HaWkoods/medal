@@ -243,7 +243,7 @@ globalThis.NeedlePainter=canvas=>{
     const sign=n.angle<0?-1:1
     const theta=n.theta+sign*air*.32,r=n.radius*R*(1-.94*air)
     const x=sin(theta)*r,y=-cos(theta)*r
-    const a=theta-n.angle+sign*air*2.5,d=E.length*R*.5*(1-.82*air*air)
+    const a=theta-n.angle+sign*air*2.5,d=n.length*R*.5*(1-.82*air*air)
     const h=min(d*.35,E.width*R*.5)*(ghost?.56:1)
     c.save();c.globalAlpha=alpha
     c.translate(x,y)
@@ -348,12 +348,18 @@ globalThis.NeedlePainter=canvas=>{
     const tally={landed:0,linked:0,crossed:0}
     if(mode==='preview'){
       c.drawImage(backing,-R,-R,1000,1000)
-      const example={theta:0,radius:.38,angle:0},d=E.length*R*.5
-      // Full length and thickness, without cropping or changing the draw.
-      const y=-example.radius*R
-      for(const x of [-d,d])line(c,x,y-35,x,y+35,'#fbd395a6',2)
-      line(c,-d,y,d,y,'#041019dd',E.width*R+6)
-      needle(example,0,1,true)
+      // Show both limits side by side on the same scale as a settled needle.
+      function example(length,radius,gold){
+        const y=-radius*R,d=length*R*.5
+        for(const x of [-d,d])line(c,x,y-26,x,y+26,gold?'#ffdb91cc':'#baf1ffcc',2)
+        line(c,-d,y,d,y,'#041019ed',E.width*R+7)
+        needle({theta:0,radius,angle:0,length},0,1,gold)
+      }
+      if(E.minLength===E.maxLength)example(E.minLength,.37,true)
+      else{
+        example(E.minLength,.46,false)
+        example(E.maxLength,.29,true)
+      }
       return tally
     }
     if(mode==='fall'){

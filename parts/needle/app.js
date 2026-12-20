@@ -1,7 +1,7 @@
 ;(()=>{
   'use strict'
   const base=NeedleDrop,$=id=>document.getElementById(id)
-  const storageKey='needle-drop.v11.geometry'
+  const storageKey='needle-drop.v12.geometry'
   function loadSettings(){
     try{
       const data=JSON.parse(localStorage.getItem(storageKey))
@@ -21,7 +21,8 @@
     [4.00082,.74117,-.0134],[.53228,.68862,-.12833],[6.18013,.72391,.84182],
     [.51476,.28557,1.11061]
   ].map(([theta,radius,angle])=>({theta,radius,angle}))
-  const state={mode:'select',board:E.settle(examples),start:0,hover:0,route:null,count:180,inspect:false,
+  const sampleBoard=()=>E.settle(examples.map((n,i)=>({...n,length:E.lengthAt((i*7%examples.length)/(examples.length-1))})))
+  const state={mode:'select',board:sampleBoard(),start:0,hover:0,route:null,count:180,inspect:false,
     elapsed:0,dropMs:0,runMs:0,paused:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const entries=[],pads=[]
   const num=n=>n?String(n).padStart(2,'0'):'–'
@@ -151,7 +152,7 @@
     if(draft||running()||!state.start)return
     if(!replay){
       try{
-        const values=new Uint32Array(state.count*3)
+        const values=new Uint32Array(state.count*E.samplesPerNeedle)
         crypto.getRandomValues(values)
         let i=0
         state.board=E.toss(state.count,()=>values[i++]/4294967296)
@@ -273,12 +274,13 @@
     $('field').style.setProperty('--scale',String((draft||E).settings.radius/base.limits.radius.max))
     painter.resize()
   }
-  // A preview contains one full-size needle. Editing never samples a draw.
+  // Preview the two length limits at actual scale. Editing never samples a draw.
   const fields=[]
-  const labels={turns:'巻き数（周）',radius:'盤の半径',length:'針の長さ',width:'針の太さ'}
+  const labels={turns:'巻き数（周）',radius:'盤の半径',minLength:'針の長さ 下限',maxLength:'針の長さ 上限',width:'針の太さ'}
   for(const [key,bounds] of Object.entries(base.limits)){
     const row=document.createElement('div')
     row.className='adjust'
+    if(key==='minLength'||key==='maxLength')row.classList.add('bound',key)
     const label=document.createElement('label')
     label.htmlFor=key;label.textContent=labels[key]
     const range=document.createElement('input'),number=document.createElement('input')
@@ -292,7 +294,11 @@
     fields.push({key,range,number,...bounds})
     function update(value,editing=false){
       if(!draft)return
-      draft=base.create({...draft.settings,[key]:value})
+      const next={...draft.settings,[key]:value}
+      // The edited endpoint takes priority if it crosses the other one.
+      if(key==='minLength')next.maxLength=Math.max(next.maxLength,value)
+      if(key==='maxLength')next.minLength=Math.min(next.minLength,value)
+      draft=base.create(next)
       preview(editing?number:null)
     }
     range.oninput=()=>update(range.valueAsNumber)
@@ -316,11 +322,13 @@
       range.style.setProperty('--pct',(v[key]-min)*100/(max-min)+'%')
       if(number!==editing)number.value=key==='width'?v[key].toFixed(1):String(v[key])
     }
-    const degrees=Number((360*v.turns).toFixed(1)),ratio=Number((draft.length*50).toFixed(1))
+    const degrees=Number((360*v.turns).toFixed(1)),ratio=length=>Number((length*50).toFixed(1))
+    const fixed=v.minLength===v.maxLength
+    const size=fixed?ratio(draft.minLength):ratio(draft.minLength)+'〜'+ratio(draft.maxLength)
     text($('degrees'),'回転角 '+degrees+'°')
-    text($('proportion'),'針の長さは直径の'+ratio+'%')
+    text($('proportion'),(fixed?'固定':'ランダム')+' · 直径の'+size+'%')
     text($('apply'),state.mode==='done'&&changed()?'適用して次へ':'適用')
-    canvas.setAttribute('aria-label','見本　巻き数'+v.turns+'周、半径'+v.radius+'、針の長さ'+v.length+'、太さ'+v.width)
+    canvas.setAttribute('aria-label','見本　巻き数'+v.turns+'周、半径'+v.radius+'、針の長さ'+v.minLength+(fixed?'で固定':'から'+v.maxLength)+'、太さ'+v.width)
     sizeDisc();paint()
   }
   $('tune').onclick=()=>{
@@ -339,7 +347,7 @@
     if(replace){
       E=draft
       try{localStorage.setItem(storageKey,JSON.stringify(E.settings))}catch{/* Page-only settings. */}
-      Object.assign(state,{board:state.start?null:E.settle(examples),mode:'select',route:null,
+      Object.assign(state,{board:state.start?null:sampleBoard(),mode:'select',route:null,
         elapsed:0,inspect:false,hover:0})
     }
     draft=null

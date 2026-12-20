@@ -7,15 +7,16 @@ globalThis.NeedleDrop=(()=>{
   const counts=Object.freeze([90,180,270])
   const mod=n=>(n%lines+lines)%lines
   // All physical sizes use the default radius of 100 as a common reference.
+  const lengthLimit=Object.freeze({min:20,max:100,step:1})
   const limits=Object.freeze({
     turns:Object.freeze({min:0,max:3,step:.01}),
     radius:Object.freeze({min:70,max:110,step:1}),
-    length:Object.freeze({min:20,max:100,step:1}),
+    minLength:lengthLimit,maxLength:lengthLimit,
     width:Object.freeze({min:.6,max:4,step:.1})
   })
-  const defaults=Object.freeze({turns:1,radius:100,length:72,width:2.2})
+  const defaults=Object.freeze({turns:1,radius:100,minLength:48,maxLength:96,width:2.2})
   function valid(settings,checkStep=true){
-    return !!settings&&Object.entries(limits).every(([k,{min,max,step}])=>{
+    return !!settings&&settings.minLength<=settings.maxLength&&Object.entries(limits).every(([k,{min,max,step}])=>{
       const value=settings[k]
       return Number.isFinite(value)&&value>=min&&value<=max&&
         (!checkStep||abs(value/step-Math.round(value/step))<1e-8)
@@ -25,7 +26,11 @@ globalThis.NeedleDrop=(()=>{
   function create(values={}){
     const settings=Object.freeze({...defaults,...values})
     if(!valid(settings,false))throw RangeError('settings')
-    const length=settings.length/settings.radius,width=settings.width/settings.radius
+    const minLength=settings.minLength/settings.radius,maxLength=settings.maxLength/settings.radius
+    const width=settings.width/settings.radius,randomLength=minLength!==maxLength
+    const samplesPerNeedle=randomLength?4:3
+    // Store the normalized length on each needle once, including rejected shots.
+    const lengthAt=u=>(settings.minLength+(settings.maxLength-settings.minLength)*u)/settings.radius
     const bridgeGap=max(.035,width+.012)
     const pitch=tau*settings.turns/log(rim/hub),arcScale=hypot(1,pitch)
     const turn=r=>pitch*log(r/rim)
@@ -41,7 +46,8 @@ globalThis.NeedleDrop=(()=>{
     // On the needle's line s is measured from its closest point to the origin.
     // Untwisting a spiral leaves the scalar equation F(s) = j * step. Split at
     // the hole and the sole stationary point, then visit roots in needle order.
-    function contacts({theta,radius,angle}){
+    function contacts({theta,radius,angle,length}){
+      if(!Number.isFinite(length)||length<minLength||length>maxLength)throw RangeError('needle length')
       if(!Number.isFinite(theta+radius+angle)||theta<0||theta>=tau||radius<inner||radius>outer||abs(angle)>PI/2)
         throw RangeError('needle')
       const h=radius*cos(angle),h2=h*h,s0=radius*sin(angle),base=theta-angle
@@ -132,7 +138,8 @@ globalThis.NeedleDrop=(()=>{
         return v
       }
       return settle(Array.from({length:count},()=>({
-        theta:sample()*tau,radius:sqrt(inner*inner+sample()*(outer*outer-inner*inner)),angle:(sample()-.5)*PI
+        theta:sample()*tau,radius:sqrt(inner*inner+sample()*(outer*outer-inner*inner)),angle:(sample()-.5)*PI,
+        length:randomLength?lengthAt(sample()):minLength
       })))
     }
     function follow(board,start){
@@ -160,7 +167,7 @@ globalThis.NeedleDrop=(()=>{
       move(rail,rim)
       return {start,exit:rail+1,path,distance,steps,jumps,skipped}
     }
-    return Object.freeze({lines,tau,step,inner,outer,length,clearance,bridgeGap,hub,rim,counts,
+    return Object.freeze({lines,tau,step,inner,outer,minLength,maxLength,lengthAt,samplesPerNeedle,clearance,bridgeGap,hub,rim,counts,
       width,settings,pitch,arcScale,point,pick,contacts,candidate,settle,toss,follow})
   }
   return Object.freeze({...create(),create,limits,defaults,valid})
