@@ -98,6 +98,8 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
     function check(ok,s){if(!ok)throw new Error(s)}
     function fit(){
       check(document.documentElement.scrollWidth<=innerWidth+1,'scroll '+document.documentElement.scrollWidth+'/'+innerWidth)
+      const machine=document.querySelector('.machine').getBoundingClientRect()
+      check(machine.top>=0&&machine.bottom<=innerHeight,'vertical fit '+machine.bottom+'/'+innerHeight)
       for(const key of ['entries','exits','counts','action','secondary','guide','inspect']){
         const r=el(key).getBoundingClientRect()
         check(r.left>=-1&&r.right<=innerWidth+1,'overflow '+key)
@@ -149,7 +151,7 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
   </script>`
   const fixture=bundle().replace('<body>','<body>'+before)
   writeFileSync(page,fixture.replace('</body>',after+'</body>'))
-  for(const size of ['1440,900','768,1024','360,768','840,460']){
+  for(const size of ['1440,900','1280,720','768,1024','360,768','390,720','840,460']){
     const title=run(size,'--dump-dom').match(/<title>(.*?)<\/title>/)?.[1]
     assert.equal(title,'NEEDLE PASS',size+' '+title)
   }

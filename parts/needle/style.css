@@ -86,7 +86,7 @@ body[data-mode=done] .stage{background:#302a22;color:var(--gold);border-color:#8
   border-color:#80fff2;color:#03212d;box-shadow:0 2px #157769,0 0 18px #32edce6b
 }
 #entries button[aria-pressed=true]:after{background:white;box-shadow:0 0 8px #fff}
-.field{position:relative;isolation:isolate;height:clamp(275px,calc(100svh - 342px),min(45vw,608px));
+.field{position:relative;isolation:isolate;height:clamp(245px,calc(100svh - 388px),min(45vw,608px));
   background:radial-gradient(ellipse at 50% 40%,#123454ad,transparent 80%),
     linear-gradient(90deg,#091523,#0a1a2e 12%,#0a1a2e 88%,#091523)}
 canvas{display:block;width:100%;height:100%;touch-action:manipulation}
@@ -170,7 +170,7 @@ li::marker{color:var(--sea);font-weight:bold}
   .actions button{height:48px}
   #action{flex:1}
   #secondary{width:39%}
-  .field{height:clamp(236px,calc(100svh - 346px),min(85vw,530px));max-height:none}
+  .field{height:clamp(236px,calc(100svh - 388px),min(85vw,530px));max-height:none}
   .display{height:53px;padding-inline:4px}
   .msg{gap:9px;font-size:15px}
   #entries button{font-size:15px}
@@ -185,7 +185,7 @@ li::marker{color:var(--sea);font-weight:bold}
   h1 span{font-size:clamp(17px,5.35vw,26px)}
   .machine{padding:0 4px;border-radius:15px}
   .face{padding:3px 1px 5px;border-radius:10px}
-  .field{height:clamp(260px,calc(100svh - 325px),min(119vw,505px))}
+  .field{height:clamp(260px,calc(100svh - 360px),min(119vw,505px))}
   #entries button{height:41px;font-size:clamp(11px,3.1vw,16px)}
   #entries button:before{border-radius:4px;inset:1px 1px 3px}
   .pocket{margin:0 1px;height:36px;border-radius:4px 4px 7px 7px;font-size:clamp(11px,3.1vw,16px)}
@@ -229,7 +229,7 @@ li::marker{color:var(--sea);font-weight:bold}
   .stage{padding:2px 5px}
   #inspect{font-size:12px}
 }
-@media(max-height:580px) and (min-width:631px){
+@media(max-height:650px) and (min-width:631px){
   main{padding-block:5px 12px}
   header{height:44px;margin-bottom:4px}
   .console{display:flex;padding:7px 1px 10px;gap:5px;min-height:0}
