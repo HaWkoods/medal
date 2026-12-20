@@ -45,6 +45,25 @@ globalThis.NeedlePainter=canvas=>{
   function trim(ctx,r){
     return linear(ctx,-r*.49,-r,r*.49,r,'#ffd384','#fff8d6','#d99232','#a26629','#fff1aa','#9c5c1c')
   }
+  const at=(i,r)=>{
+    const p=E.point(i,r)
+    return {x:p.x*R,y:p.y*R}
+  }
+  // Equal radial steps are equal arc lengths on these logarithmic spirals.
+  // The same projection is used by the plate, pointer and moving bead.
+  function spiral(ctx,i,start,end,move=false){
+    const steps=max(1,Math.ceil(Math.abs(end-start)*150))
+    if(move){
+      const a=at(i,start)
+      ctx.moveTo(a.x,a.y)
+    }
+    let p
+    for(let j=1;j<=steps;j++){
+      p=at(i,start+(end-start)*j/steps)
+      ctx.lineTo(p.x,p.y)
+    }
+    return p
+  }
   function field(){
     b.clearRect(-R,-R,1000,1000)
     dot(b,0,0,499,metal(b,499));dot(b,0,0,494,'#102032')
@@ -55,19 +74,26 @@ globalThis.NeedlePainter=canvas=>{
     for(let i=0;i<lines;i++){
       const a=i*step-PI/2
       if(i%2===0){
-        b.beginPath();b.moveTo(0,0);b.arc(0,0,416,a,a+step);b.closePath()
-        b.fillStyle='#77cdf307';b.fill()
+        b.beginPath()
+        spiral(b,i,E.hub,.832,true)
+        const angle=atan2(E.point(i,.832).y,E.point(i,.832).x)
+        b.arc(0,0,416,angle,angle+step)
+        spiral(b,i+1,.832,E.hub)
+        b.closePath();b.fillStyle='#77cdf30b';b.fill()
       }
       for(let j=0;j<8;j++){
         const t=a+step*j/8,dx=cos(t),dy=sin(t),l=j%4?4:9
         line(b,dx*(412-l),dy*(412-l),dx*412,dy*412,j%4?'#46708a':'#96bdcc',j%4?1.5:2.1)
       }
       for(let j=1;j<7;j++){
-        const t=a+step*j/7
-        for(const r of [123,181,239,297,355])dot(b,r*cos(t),r*sin(t),1,'#9bdcf332')
+        for(const r of [130,183,236,289,342,395]){
+          const p=at(i+j/7,r/R)
+          dot(b,p.x,p.y,1,'#9bdcf334')
+        }
       }
     }
-    for(const r of [112,152,192,232,272,312,352,392])arc(b,r,'#81cde817',1.5)
+    for(const r of [183,236,289,342])arc(b,r,'#81cde817',1.5)
+    for(const r of [E.inner,E.outer])arc(b,R*r,'#78b7d247',1.5)
     arc(b,416,'#020a15',9);arc(b,418,metal(b,418),3.5);arc(b,414,'#6f9db3',1)
   }
   function pocket(i,active,won,hint){
@@ -101,20 +127,30 @@ globalThis.NeedlePainter=canvas=>{
     b.fillText(String(i+1),x,y+1.5)
   }
   function rail(i,active,hint){
-    b.save();b.rotate(i*step)
     const tint=active?'#54ffe0':hint?'#89f9ff':'#80b9d4'
+    const stroke=(color,width)=>{
+      b.lineWidth=width;b.strokeStyle=color;b.stroke()
+    }
+    b.save()
+    b.beginPath();spiral(b,i,E.hub,E.rim,true)
     if(active||hint){
-      const beam=linear(b,-36,0,36,0,'#30fae000','#20e4ca42','#30fae000')
-      b.fillStyle=beam;b.fillRect(-36,-414,72,362)
+      stroke('#17ffe81e',32)
+      stroke('#26ffd543',17)
     }
-    line(b,0,-71,0,-413,'#000915',9.2)
-    line(b,0,-70,0,-413,linear(b,-3,0,3,0,'#38566a',tint,active?'#ebfffa':'#b7d6e6','#4d7594'),5.6)
-    for(const r of [92,409]){
-      glow(b,0,-r,26,active?'#4dfdebb0':'#47ccff4d')
-      line(b,0,-r-6,0,-r+6,tint,9)
-      line(b,0,-r-5,0,-r+4,'#e8ffff',3.5)
+    stroke('#020a16',8.7)
+    stroke(active?'#3cfadf':hint?'#82ddff':'#59869f',5.6)
+    stroke(active?'#dffffc':hint?'#b8f7ff':'#b3cfdf',2.5)
+    for(const r of [.193,.816]){
+      const p=at(i,r)
+      glow(b,p.x,p.y,22,active?'#4dfdebb0':'#47ccff4d')
+      b.beginPath();spiral(b,i,r-.009,r+.009,true)
+      stroke(tint,8);stroke('#e8ffff',3)
     }
-    if(active||hint)triangle(b,0,-130,-10,-110,10,-110,active?'#99ffea':'#e1f8ff')
+    if(active||hint){
+      const p=at(i,.227),q=at(i,.237)
+      b.translate(p.x,p.y);b.rotate(atan2(q.y-p.y,q.x-p.x))
+      triangle(b,12,0,-6,-9,-6,9,active?'#99ffea':'#e1f8ff')
+    }
     b.restore()
   }
   function plate(start,hover,winner){
@@ -139,7 +175,8 @@ globalThis.NeedlePainter=canvas=>{
       line(c,cos(a)*67,sin(a)*67,cos(a)*71,sin(a)*71,i%2?'#6089a6':'#b4d7df',2)
     }
     if(start){
-      c.save();c.rotate((start-1)*step)
+      const p=at(start-1,.178)
+      c.save();c.rotate(atan2(p.x,-p.y))
       triangle(c,-11,-78,11,-78,0,-99,'#73fff1')
       c.restore()
       if(active)glow(c,0,0,66,'#19fcdc3e')
@@ -163,13 +200,19 @@ globalThis.NeedlePainter=canvas=>{
     dot(ctx,x,y,9,linear(ctx,x-5,y-9,x+3,y+9,'#fff6ce','#ffce64','#a05d11'))
     dot(ctx,x,y,5,'#6e3810');dot(ctx,x,y-1,3,'#fff3c8')
   }
-  function bridge(ctx,{gap,left,right},flash=0){
-    const a=E.point(gap,left*R),z=E.point((gap+1)%lines,right*R)
-    const x=a.x,y=a.y,u=z.x,v=z.y,ratio=5.7/hypot(u-x,v-y),dx=-(v-y)*ratio,dy=(u-x)*ratio
+  function bridge(ctx,{a,b,over},flash=0){
+    const x=a.x*R,y=a.y*R,u=b.x*R,v=b.y*R,ratio=5.7/hypot(u-x,v-y),dx=-(v-y)*ratio,dy=(u-x)*ratio
     const gold=linear(ctx,x-dx,y-dy,x+dx,y+dy,'#ba6a15','#ffbc44','#fff6c5','#ffcc71','#d88823')
-    line(ctx,x,y+3,u,v+3,'#010713d9',16)
-    line(ctx,x,y,u,v,'#ffc75927',18)
-    line(ctx,x,y,u,v,gold,11.4)
+    line(ctx,x,y+3,u,v+3,'#010713e8',18)
+    line(ctx,x,y,u,v,'#051220',16)
+    line(ctx,x,y,u,v,gold,over.length?11.4:9.5)
+    // A pair of engraved collars distinguish a flyover from a short link.
+    if(over.length){
+      for(const f of [.14,.86]){
+        const px=x+(u-x)*f,py=y+(v-y)*f
+        line(ctx,px-dx*.85,py-dy*.85,px+dx*.85,py+dy*.85,'#9e561c',2.3)
+      }
+    }
     pin(ctx,x,y);pin(ctx,u,v)
     if(flash>0){
       ctx.save();ctx.globalAlpha=flash
@@ -211,8 +254,10 @@ globalThis.NeedlePainter=canvas=>{
       const t=clamp(elapsed/490)
       c.save();c.globalAlpha=sin(PI*t)*.85
       for(let i=0;i<lines;i++){
-        const p=E.point(i,75+337*t)
-        line(c,p.x*.7,p.y*.7,p.x,p.y,'#38e8dc75',9)
+        const end=E.hub+(E.rim-E.hub)*t
+        c.beginPath()
+        const p=spiral(c,i,max(E.hub,end-.16),end,true)
+        c.strokeStyle='#38e8dc75';c.lineWidth=9;c.stroke()
         glow(c,p.x,p.y,29,'#78fff1')
         dot(c,p.x,p.y,4.3,'#e4ffff')
       }
@@ -238,12 +283,18 @@ globalThis.NeedlePainter=canvas=>{
   }
   function tracer(route,fraction,finish){
     const distance=route.distance*clamp(fraction),p=route.path
-    let x=p[0].x*R,y=p[0].y*R,crossed=0
+    let x=p[0].x*R,y=p[0].y*R,crossed=0,jump=null
     c.beginPath();c.moveTo(x,y)
     for(let i=1;i<p.length;i++){
       const a=p[i-1],b=p[i],u=clamp((distance-a.distance)/(b.distance-a.distance))
-      x=R*(a.x+(b.x-a.x)*u);y=R*(a.y+(b.y-a.y)*u)
-      c.lineTo(x,y)
+      if(b.id===null){
+        const q=spiral(c,b.rail,a.r,a.r+(b.r-a.r)*u)
+        x=q.x;y=q.y
+      }else{
+        x=R*(a.x+(b.x-a.x)*u);y=R*(a.y+(b.y-a.y)*u)
+        c.lineTo(x,y)
+        if(u<1&&b.skip)jump={from:a.rail+1,to:b.rail+1,skip:b.skip,u,end:b}
+      }
       if(u<1)break
       if(b.id!==null)crossed++
     }
@@ -256,12 +307,18 @@ globalThis.NeedlePainter=canvas=>{
       triangle(c,0,-428,-14,-403,14,-403,'#fff2aa')
       c.restore()
     }else{
-      glow(c,x,y,51,'#47ffeab9')
+      const lift=jump?sin(PI*jump.u):0
+      if(jump)glow(c,jump.end.x*R,jump.end.y*R,39,'#fff6a6c9')
+      dot(c,x,y+6+lift*16,16+lift*3,'#020a19a8')
+      c.save()
+      c.translate(x,y);c.scale(1+.28*lift,1+.28*lift);c.translate(-x,-y)
+      glow(c,x,y,51,jump?'#ffd968bc':'#47ffeab9')
       dot(c,x,y,16,'#ffdb9c')
       dot(c,x,y,14,radial(c,x-5,y-6,22,'#fffce8','#ff8b64','#fb342a','#b01912','#5a0e17'))
       dot(c,x-5,y-6,3.6,'#fffef3')
+      c.restore()
     }
-    return crossed
+    return {crossed,jump}
   }
   function draw({board,route,start,hover,elapsed,mode,inspect,dropMs,runMs,reduced}){
     const demo=mode==='select',done=mode==='done'
@@ -291,7 +348,7 @@ globalThis.NeedlePainter=canvas=>{
     }else c.drawImage(backing,-R,-R,1000,1000)
     if(!demo){
       tally.landed=board.throws.length;tally.linked=board.bridges.length
-      tally.crossed=tracer(route,done?1:(elapsed-dropMs)/runMs,done)
+      Object.assign(tally,tracer(route,done?1:(elapsed-dropMs)/runMs,done))
     }
     hub(start,mode==='trace')
     return tally

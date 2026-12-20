@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <title>NEEDLE DROP｜放射状のあみだくじ</title>
+  <title>NEEDLE DROP｜らせんのあみだくじ</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="labels.css">
   <link rel="stylesheet" href="style.css">
@@ -32,7 +32,7 @@
         <path d="M26 0v26l6-6Zm26 26H26l6 6ZM26 52V26l-6 6ZM0 26h26l-6-6Z" fill="#55ded1"/>
         <circle cx="26" cy="26" r="8" fill="#0c2136"/><circle cx="26" cy="26" r="5" fill="#ffcc78"/>
       </svg>
-      <h1><span lang="en">NEEDLE <em>DROP</em></span><small>放射状のあみだくじ</small></h1>
+      <h1><span lang="en">NEEDLE <em>DROP</em></span><small>らせんのあみだくじ</small></h1>
     </div>
     <div class="tools">
       <button id="audio" class="tool" aria-pressed="false" aria-label="効果音" title="効果音">
@@ -44,7 +44,7 @@
   </header>
   <section class="machine" aria-label="円形の抽選盤">
     <div class="field" id="field">
-      <canvas id="board" role="img" aria-label="中心から伸びる18本の線と針の配置見本"></canvas>
+      <canvas id="board" role="img" aria-label="18本のらせんと針の配置見本"></canvas>
     </div>
     <div class="console">
       <div class="display">
@@ -82,24 +82,26 @@
   <div id="pads"></div>
 </dialog>
 <dialog id="rules" aria-labelledby="rules-title">
-  <div class="head"><h2 id="rules-title">放射状のあみだくじ</h2><button data-close aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+  <div class="head"><h2 id="rules-title">らせんのあみだくじ</h2><button data-close aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
   <div class="example">
-    <svg viewBox="0 0 180 112" aria-hidden="true">
-      <path d="M90 108 12 21m78 87L61 5m29 103L119 5M90 108l78-87" fill="none" stroke="#7398b5" stroke-width="3"/>
-      <path stroke="#899cad" stroke-width="3" stroke-linecap="round" d="M53 63 125 87M80 40l83 22"/>
-      <path stroke="#ffc471" stroke-width="5" stroke-linecap="round" d="M80 72 98.5 78.2M107.1 47.2l29.4 7.8"/>
-      <g fill="#ffdfa0" stroke="#945820"><circle cx="80" cy="72" r="4"/><circle cx="98.5" cy="78.2" r="4"/><circle cx="107.1" cy="47.2" r="4"/><circle cx="136.5" cy="55" r="4"/></g>
-      <path stroke="#55ffe3" stroke-width="3" fill="none" d="m90 108-10-36 18.5 6.2 8.6-31 29.4 7.8L168 21m-11 0h11v11"/>
+    <svg viewBox="0 0 172 112" aria-hidden="true">
+      <g fill="none" stroke="#8daec5" stroke-width="3">
+        <path d="M16 104Q34 58 4 6M56 104Q74 58 44 6M96 104Q114 58 84 6M136 104Q154 58 124 6"/>
+      </g>
+      <path stroke="#0a1528" stroke-width="12" d="M22 56.5H142"/>
+      <path stroke="#ffc471" stroke-linecap="round" stroke-width="7" d="M22 56.5H142"/>
+      <path stroke="#55ffe3" stroke-width="3" fill="none" d="M16 104Q25 81 22 56.5H142Q139 32 124 6m-3 14 3-14 13 6"/>
+      <g fill="#ffdfa0" stroke="#945820"><circle cx="22" cy="56.5" r="5"/><circle cx="142" cy="56.5" r="5"/></g>
     </svg>
-    <p>中心から外周へ。金色の橋を渡ったら、また外へ進みます。</p>
+    <p>4本の線にかかった例。両端のピンをつなぎ、間の2本を一気に飛び越えます。</p>
   </div>
   <ol>
-    <li>盤面の線か番号を押して、18方向から入口を選びます。最初の見本は選ぶと消えます。</li>
+    <li>番号か曲線を押して、出発するらせんを選びます。見本は選ぶと消えます。</li>
     <li>本数を決めて「針を投げる」を押します。針の位置と向きは毎回ランダムです。</li>
-    <li>針の中央を挟む隣の2本に針がかかると、交点の間が橋になります。18番と1番も隣同士です。橋が交差したり、接点が近すぎたりするときは、先に落ちた橋を残します。</li>
-    <li>内向きの橋も渡ります。光が最後に着いた外周の番号が抽選結果です。</li>
+    <li>盤の内側と外側の細い円の間で、針が最初と最後に横切った線を橋でつなぎます。両端が同じ線なら橋はできません。橋の交差や近すぎる接点は先着優先です。</li>
+    <li>中心から外周へ進み、金色のピンで橋を渡ります。途中の線は素通りします。橋の先から再び外へ進み、最後に着いた番号が結果です。</li>
   </ol>
-  <p>入口を固定すると近くの出口に着きやすく、各番号の確率には差があります。色は目印です。</p>
+  <p>らせんは時計回りに120度曲がります。橋を渡らなければ入口と同じ番号に着きます。入口を固定した場合、各出口の確率には差があります。</p>
   <p>結果の「全ての針」で、橋にならなかった針も確認できます。「再生」では同じ抽選を見直せます。</p>
   <button id="ok" data-close>わかりました</button>
 </dialog>
