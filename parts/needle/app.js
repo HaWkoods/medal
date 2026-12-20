@@ -2,19 +2,24 @@
   'use strict'
   const E=NeedleDrop,$=id=>document.getElementById(id)
   const canvas=$('board'),painter=NeedlePainter(canvas)
-  // An illustrative, hand-drawn arrangement. Never used in a draw.
-  const sample={bridges:[
-    [0,.34,.51],[0,.71,.64],[1,.32,.43],[2,.56,.4],[2,.75,.66],
-    [3,.31,.54],[4,.34,.43],[4,.7,.61],[5,.29,.49],[5,.74,.65],
-    [6,.33,.4],[7,.69,.59],[7,.29,.34],[8,.49,.37],[8,.77,.66],
-    [9,.53,.45],[10,.30,.54],[10,.66,.75],[11,.38,.33],[12,.65,.7],
-    [12,.45,.36],[13,.56,.44],[14,.29,.43],[14,.74,.63],[15,.31,.54],
-    [16,.67,.75],[16,.30,.35],[17,.53,.46]
-  ].map(([gap,left,right])=>({gap,left,right}))}
+  // Example throws with a visible skip. Discarded on the first selection.
+  const sample=E.settle([
+    [3.385,0.3652,0.2409],[3.6295,0.7518,0.2639],
+    [0.6976,0.736,-0.7784],[4.3985,0.4956,-1.3888],
+    [1.6439,0.4046,0.6844],[6.0906,0.5069,-0.6525],
+    [2.9426,0.3843,1.2332],[5.831,0.3177,-0.5013],
+    [1.0716,0.6841,-0.8879],[2.4151,0.6513,-0.4751],
+    [5.2451,0.7549,-0.5985],[3.0896,0.7605,0.1175],
+    [5.0449,0.484,-1.2664],[2.1173,0.676,1.4701],
+    [0.132,0.6409,-0.4352],[2.7873,0.5469,0.2874],
+    [4.9595,0.293,-0.8511],[1.6529,0.6657,0.0291],
+    [0.6001,0.7096,0.2633],[3.849,0.6987,0.159],
+  ].map(([theta,radius,angle])=>({theta,radius,angle})))
   const state={mode:'select',board:sample,start:0,hover:0,route:null,count:180,inspect:false,
     elapsed:0,dropMs:0,runMs:0,paused:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const entries=[],pads=[]
   const num=n=>n?String(n).padStart(2,'0'):'–'
+  const tracing='らせんに沿って進んでいます'
   const running=()=>state.mode==='fall'||state.mode==='trace'
   const text=(node,value)=>{if(node.textContent!==String(value))node.textContent=String(value)}
   const showPressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
@@ -51,8 +56,8 @@
     document.body.dataset.mode=mode
     document.body.dataset.ready=mode==='select'&&start?'yes':'no'
     const stage=paused?'一時停止':active?(mode==='fall'?'投下中':'追跡中'):done?'抽選結果':start?'選択中':state.board?'見本':'待機中'
-    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?'中心から外周へ進んでいます':
-      done?route.exit+'番に到着　橋を'+route.steps+'回通過':start?start+'番からスタートします':'出発する方向を選んでください'
+    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?tracing:
+      done?route.exit+'番に到着　'+(route.skipped?'計'+route.skipped+'本越え':'橋を'+route.steps+'回通過'):start?start+'番からスタートします':'出発する方向を選んでください'
     text($('stage'),stage);text($('guide'),guide)
     text($('inlet'),num(start));text($('outlet'),done?num(route.exit):'–')
     $('choose').disabled=active
@@ -78,12 +83,16 @@
       setButton('action','arrow','次の抽選')
     }else if(start)setButton('action','toss','針を投げる')
     else setButton('action','list','入口を選ぶ')
-    const stops=done?route.path.filter(p=>p.id!==null).map(p=>p.rail+1):[]
+    const stops=done?route.path.filter(p=>p.id!==null).map(p=>(p.rail+1)+'番'+(p.skip?'（'+p.skip+'本越え）':'')):[]
     canvas.setAttribute('aria-label',done?'入口'+start+'番。'+(stops.length?'通過順 '+stops.join('、')+'。':'直進。')+'出口'+route.exit+'番。':
-      mode==='select'&&!start&&state.board?'中心から伸びる18本の線と針の配置見本':guide)
+      mode==='select'&&!start&&state.board?'18本のらせんと針の配置見本':guide)
   }
   function paint(tones=false){
-    const {landed,linked,crossed}=painter.draw(state)
+    const {landed,linked,crossed,jump}=painter.draw(state)
+    if(state.mode==='trace'&&!state.paused&&!state.reduced){
+      text($('stage'),jump?'飛び越し':'追跡中')
+      text($('guide'),jump?jump.from+'番→'+jump.to+'番　'+jump.skip+'本越え':tracing)
+    }
     text($('landed'),landed);text($('linked'),state.mode==='select'?'–':linked)
     if(!tones||state.reduced)return
     if(state.mode==='fall'&&linked>lastToss){
@@ -114,7 +123,7 @@
     if(state.elapsed>=state.dropMs&&state.mode==='fall'){
       state.mode='trace'
       state.route??=E.follow(state.board,state.start)
-      state.runMs=state.reduced?260:Math.min(8200,2100+(state.route.distance-(E.rim-E.hub))*2300)
+      state.runMs=state.reduced?260:Math.min(8200,Math.max(2200,state.route.distance*2180))
       controls()
     }
     if(state.mode==='trace'&&state.elapsed>=state.dropMs+state.runMs){finish();return}

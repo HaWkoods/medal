@@ -9,96 +9,136 @@ import {measure} from '../parts/needle/verify.mjs'
 import '../parts/needle/engine.js'
 
 const E=globalThis.NeedleDrop
-const span=(gap:number,left:number,right:number)=>{
-  const p=E.point(gap,left),q=E.point((gap+1)%18,right)
-  const x=(p.x+q.x)/2,y=(p.y+q.y)/2,dx=q.x-p.x,dy=q.y-p.y
-  const radius=Math.hypot(x,y),theta=(Math.atan2(x,-y)+E.tau)%E.tau
-  const angle=Math.atan2(dx*x+dy*y,dy*x-dx*y)
-  return {theta,radius,angle}
+const shot=(theta:number,radius:number,angle=0)=>({theta,radius,angle})
+const close=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-9,x+' vs '+y)
+
+// Independent check in radius space. Intersect the infinite needle line
+// with each spiral, then trim by the physical tips and sort by projection.
+function byRadius(n:ReturnType<typeof shot>){
+  const base=n.theta-n.angle,h=n.radius*Math.cos(n.angle),s0=n.radius*Math.sin(n.angle)
+  const hits:{rail:number,r:number,t:number}[]=[]
+  for(let rail=0;rail<18;rail++){
+    const u=(r:number)=>rail*E.step+E.pitch*Math.log(r/E.rim)-base
+    const dist=(r:number)=>r*Math.cos(u(r))-h
+    const boundaries=[E.inner,E.outer]
+    for(let i=-4;i<=4;i++){
+      const critical=Math.atan(1/E.pitch)+i*Math.PI
+      const r=E.rim*Math.exp((critical+base-rail*E.step)/E.pitch)
+      if(r>E.inner&&r<E.outer)boundaries.push(r)
+    }
+    boundaries.sort((a,b)=>a-b)
+    for(let i=1;i<boundaries.length;i++){
+      let a=boundaries[i-1],b=boundaries[i]
+      const da=dist(a)
+      if(da*dist(b)>=0)continue
+      for(let k=0;k<48;k++){
+        const m=(a+b)/2
+        if(dist(m)*da>0)a=m
+        else b=m
+      }
+      const r=(a+b)/2,t=r*Math.sin(u(r))-s0
+      if(Math.abs(t)<E.length/2)hits.push({rail,r,t})
+    }
+  }
+  return hits.sort((a,b)=>a.t-b.t)
 }
 
-test('放射盤 • 真上から時計回りに18方向を選べる。中心と円の外は選択不可',()=>{
+test('らせん • 真上が1番。中心から120度回り、線上のどこでも同じ番号を選べる',()=>{
   assert.equal(E.lines,18)
   assert.equal(E.pick(0,-.91),1)
   assert.equal(E.pick(0,.91),10)
-  for(let i=0;i<18;i++)for(const r of [.18,.5,.91]){
-    const p=E.point(i,r)
-    assert.equal(E.pick(p.x,p.y),i+1)
+  const empty=E.settle([])
+  for(let i=0;i<18;i++){
+    for(const r of [.18,.29,.47,.64,.79,.85]){
+      const p=E.point(i,r)
+      assert.equal(E.pick(p.x,p.y),i+1)
+    }
+    const a=E.follow(empty,i+1)
+    assert.equal(a.exit,i+1)
+    close(a.distance,E.arcScale*(E.rim-E.hub))
+    const start=E.point(i,E.hub),end=E.point(i,E.rim)
+    close((start.x*end.x+start.y*end.y)/(E.hub*E.rim),-.5)
+    close((start.x*end.y-start.y*end.x)/(E.hub*E.rim),Math.sqrt(3)/2)
   }
   assert.equal(E.pick(.03,0),0)
   assert.equal(E.pick(.8,.8),0)
 })
 
-test('放射盤 • 直径の36%の針。4線以上に届いても中央を挟む1組だけが橋になる',()=>{
-  assert.equal(E.length/2,.36)
-  const n={theta:E.step/2,radius:.42,angle:0}
-  assert.ok(n.radius*Math.tan(E.step*1.5)<E.length/2)
-  const board=E.settle([n])
-  assert.equal(board.bridges.length,1)
-  const br=board.bridges[0]
-  assert.equal(br.gap,0)
-  assert.ok(Math.abs(br.left-.42/Math.cos(E.step/2))<1e-10)
-  assert.equal(br.left,br.right)
-  // A tip just touching ray 2 cannot form a bridge.
-  const at=(d:number)=>({...n,angle:Math.acos(n.radius*Math.sin(n.theta)/d)-n.theta})
-  assert.equal(E.candidate(at(.36)),null)
-  assert.equal(E.candidate(at(.36001)),null)
-  assert.equal(E.candidate(at(.35999)).gap,0)
-  assert.equal(E.candidate({...n,theta:0}),null)
-  assert.equal(E.candidate({...n,angle:Math.PI/2}),null)
-  assert.equal(E.candidate({...n,radius:.78}),null)
-  for(const theta of [-.01,E.tau,NaN])assert.throws(()=>E.candidate({...n,theta}),RangeError)
-  for(const input of [1,-.2,NaN,Infinity])assert.throws(()=>E.toss(90,()=>input),RangeError)
-  assert.throws(()=>E.toss(0,()=>0),RangeError)
-  for(const start of [0,19,.5])assert.throws(()=>E.follow(board,start),RangeError)
-  for(const count of [90,180,270]){
-    let calls=0
-    const empty=E.toss(count,()=>{calls++;return 0})
-    assert.equal(calls,3*count)
-    assert.equal(empty.throws.length,count)
-    assert.equal(empty.bridges.length,0)
-    for(let i=1;i<=18;i++)assert.equal(E.follow(empty,i).exit,i)
+test('らせん • 針の最初と最後の線だけがつながり、途中の線からは乗り換えない',()=>{
+  for(const [radius,exit] of [[.65,2],[.55,3],[.48,4],[.29,5]]){
+    const n=shot(0,radius),b=E.settle([n])
+    assert.equal(E.contacts(n).length,exit)
+    assert.equal(b.bridges.length,1)
+    assert.equal(b.rails.flat().length,2)
+    const a=E.follow(b,1),z=E.follow(b,exit)
+    assert.deepEqual(a.path.map(p=>p.rail+1),[1,1,exit,exit])
+    assert.equal(z.exit,1)
+    for(const r of [a,z]){
+      assert.equal(r.steps,1)
+      assert.equal(r.skipped,exit-2)
+      assert.equal(r.jumps,Number(exit>2))
+      const [,s,e]=r.path
+      close(e.distance-s.distance,Math.hypot(e.x-s.x,e.y-s.y))
+    }
+    for(let k=2;k<exit;k++){
+      assert.equal(b.rails[k-1].length,0)
+      assert.equal(E.follow(b,k).exit,k)
+    }
   }
 })
 
-test('放射盤 • 18番と1番をつなぎ、境界をまたぐ交差・近接も先着優先',()=>{
-  const seam=E.settle([span(17,.38,.56)])
-  assert.equal(E.follow(seam,1).exit,18)
-  assert.equal(E.follow(seam,18).exit,1)
-  const b=E.settle([span(17,.38,.56),span(17,.56,.38),span(0,.58,.42),span(0,.65,.41),span(17,.73,.74),span(17,.73,.74)])
-  assert.equal(b.candidates,6)
-  assert.deepEqual(b.throws.map(n=>n.bridge),[0,null,null,1,2,null])
-  assert.equal(E.follow(b,18).exit,2)
+test('らせん • 針の順序は番号の大小と独立。18、1をまたぐ方向と逆向きを検証',()=>{
+  const n=shot(5.5,.29),hits=E.contacts(n)
+  assert.deepEqual(hits.map(p=>p.rail+1),[17,18,1,2,3])
+  const b=E.settle([n])
+  assert.equal(E.follow(b,17).exit,3)
+  assert.equal(E.follow(b,3).exit,17)
+  assert.deepEqual(b.bridges[0].over,[17,0,1])
+  const u=E.contacts(shot(0,.48,Math.PI/2)),v=E.contacts(shot(0,.48,-Math.PI/2))
+  assert.deepEqual(u.map(p=>p.rail),v.map(p=>p.rail).reverse())
 })
 
-test('放射盤 • 内向きの橋の端から次の接点へ進み、4番に到達する',()=>{
-  const b=E.settle([span(2,.71,.71),span(1,.45,.61),span(0,.54,.34)])
-  const a=E.follow(b,1)
-  assert.deepEqual(a.path.map(p=>p.rail),[0,0,1,1,2,2,3,3])
-  assert.equal(a.exit,4)
-  assert.equal(a.steps,3)
-  assert.ok(a.path[2].r<a.path[1].r)
-  for(let i=1;i<a.path.length;i++)assert.ok(a.path[i].distance>a.path[i-1].distance)
-  const exits=Array.from({length:18},(_,i)=>E.follow(b,i+1).exit)
-  assert.deepEqual(exits.slice(0,4),[4,1,2,3])
-  assert.equal(new Set(exits).size,18)
-  assert.deepEqual(E.follow(b,1),a)
+test('らせん • 端の接触と接線は除外。再交差時も両端以外に接点を置かない',()=>{
+  const n=shot(0,.36)
+  assert.deepEqual(E.contacts(n).map(p=>p.rail+1),[1,2,3,4,5,5])
+  close(E.candidate(n).b.r,E.contacts(n).at(-1).r)
+  assert.equal(E.contacts(shot(1.2,.5,.8)).length,2)
+  assert.equal(E.candidate(shot(1.2,.5,.8)),null)
+  const a=Math.atan(1/E.pitch),r=.51
+  const tangent=shot(E.step*3+E.pitch*Math.log(r/E.rim),r,a)
+  assert.ok(E.contacts(tangent).every(p=>p.rail!==3))
+  const x=.55,t=E.length/2,h=Math.hypot(x,t)
+  const theta=4*E.step+E.pitch*Math.log(h/E.rim)-Math.atan2(t,x)
+  assert.ok(!E.contacts(shot(theta,x)).some(p=>p.rail===4))
+  assert.ok(E.contacts(shot(theta,-.0001+x)).some(p=>p.rail===4&&p.t>.359))
 })
 
-test('放射盤 • 全交点が針上にあり、20度ずつ回すと経路、入口、出口が一緒に回る',()=>{
+test('らせん • 橋の交差は先着優先。近いピンと重なる候補の代替接続は作らない',()=>{
+  const a=shot(0,.48),b=shot(0,.48,Math.PI/2)
+  for(const [first,second] of [[a,b],[b,a]]){
+    const c=E.settle([first,second,{...first,radius:.481}])
+    assert.equal(c.candidates,3)
+    assert.deepEqual(c.throws.map(n=>n.bridge),[0,null,null])
+    assert.deepEqual(c.bridges[0],E.candidate(first))
+  }
+})
+
+test('らせん • 独立に求めた全交点と一致し、盤を20度回すと進路も回る',()=>{
   let seed=781
   for(const count of E.counts){
     const b=E.toss(count,()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296))
     for(const n of b.throws){
-      if(n.bridge===null)continue
-      const {gap,left,right}=b.bridges[n.bridge]
-      const a=n.theta-n.angle
-      const dx=Math.cos(a),dy=Math.sin(a)
-      for(const [i,r] of [[gap,left],[(gap+1)%18,right]]){
-        const p=E.point(i,r),x=p.x-n.radius*Math.sin(n.theta),y=p.y+n.radius*Math.cos(n.theta)
-        assert.ok(Math.abs(x*dy-y*dx)<1e-10)
-        assert.ok(Math.hypot(x,y)<E.length/2)
+      const actual=E.contacts(n),expected=byRadius(n)
+      assert.deepEqual(actual.map(p=>p.rail),expected.map(p=>p.rail))
+      for(const [k,p] of actual.entries()){
+        close(p.t,expected[k].t);close(p.r,expected[k].r)
+        close(p.x,n.radius*Math.sin(n.theta)+p.t*Math.cos(n.theta-n.angle))
+        close(p.y,-n.radius*Math.cos(n.theta)+p.t*Math.sin(n.theta-n.angle))
       }
+      if(n.bridge===null)continue
+      const br=b.bridges[n.bridge]
+      assert.deepEqual(br.a,actual[0])
+      assert.deepEqual(br.b,actual.at(-1))
     }
     for(let k=1;k<18;k++){
       const rot=E.settle(b.throws.map(n=>({...n,theta:(n.theta+k*E.step)%E.tau})))
@@ -106,17 +146,31 @@ test('放射盤 • 全交点が針上にあり、20度ずつ回すと経路、�
         const orig=E.follow(b,i+1),a=E.follow(rot,(i+k)%18+1)
         assert.equal(a.exit,(orig.exit-1+k)%18+1)
         assert.deepEqual(a.path.map(p=>p.id),orig.path.map(p=>p.id))
-        assert.ok(Math.abs(a.distance-orig.distance)<1e-9)
+        assert.equal(a.skipped,orig.skipped)
+        close(a.distance,orig.distance)
       }
     }
   }
 })
 
-test('放射盤 • 固定シードで全経路を逆引きし、境界をまたぐ橋と直進を確認',()=>{
+test('らせん • 無効な入力を拒否し、両端の設定本数でも投げ直さない',()=>{
+  for(const theta of [-.01,E.tau,NaN])assert.throws(()=>E.contacts(shot(theta,.46)),RangeError)
+  for(const input of [1,-.2,NaN,Infinity])assert.throws(()=>E.toss(90,()=>input),RangeError)
+  assert.throws(()=>E.toss(0,()=>0),RangeError)
+  for(const start of [0,19,.5])assert.throws(()=>E.follow(E.settle([]),start),RangeError)
+  for(const count of [90,180,270]){
+    let calls=0
+    const b=E.toss(count,()=>{calls++;return .5})
+    assert.equal(calls,3*count)
+    assert.equal(b.throws.length,count)
+  }
+})
+
+test('らせん • 固定シードで全経路を逆引きし、境界をまたぐ橋と直進を確認',()=>{
   const a=measure(1000)
   assert.ok(a.inward>0&&a.straight>0&&a.seam>0)
   assert.ok(Math.abs(a.rate-a.expected)<.04)
-  assert.ok(a.unchanged>1/18)
+  assert.ok(a.jumping>a.multi&&a.multi>0&&a.longest>=3)
   for(const row of a.matrix)assert.equal(row.reduce((s,v)=>s+v,0),a.n)
   assert.ok(a.steps<=a.bridges*2/18+1e-9)
 })
@@ -186,31 +240,34 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))
       check(el('inlet').textContent==='18','wrap')
       for(let i=0;i<18;i++){
-        const p=NeedleDrop.point(i,.91)
+        const p=NeedleDrop.point(i,.26+.03*i)
         point(p.x,p.y)
-        check(Number(el('inlet').textContent)===i+1,'radial select '+i)
+        check(Number(el('inlet').textContent)===i+1,'spiral select '+i)
       }
-      entries[8].click()
-      check(!draws.length&&el('inlet').textContent==='09','select')
+      entries[10].click()
+      check(!draws.length&&el('inlet').textContent==='11','select')
       click('action')
       check(mode()==='fall'&&draws.length===1&&draws[0].length===540,'toss')
       point(0,-.9);entries[0].click();el('counts').children[2].click()
-      check(el('inlet').textContent==='09'&&el('counts').children[1].disabled,'lock')
+      check(el('inlet').textContent==='11'&&el('counts').children[1].disabled,'lock')
       tick(14);click('action')
       const n=el('landed').textContent
       tick(60)
       check(+n>0&&+n<180&&el('landed').textContent===n&&queue.size===0,'pause')
       click('action');tick(26)
       check(mode()==='trace'&&el('outlet').textContent==='–','trace')
+      tick(14)
+      check(el('guide').textContent.includes('11番→14番')&&el('guide').textContent.includes('2本越え'),'jump')
+      fit()
       click('help')
       check(el('rules').open&&queue.size===0,'help')
       click('ok');click('action');tick(110)
       let index=0
       const board=NeedleDrop.toss(180,()=>draws[0][index++]/4294967296)
-      const plan=NeedleDrop.follow(board,9)
+      const plan=NeedleDrop.follow(board,11)
       const result=el('board').getAttribute('aria-label')
       check(mode()==='done'&&Number(el('outlet').textContent)===plan.exit,'result')
-      check(plan.exit===13&&result.includes('出口13番'),'fixed route')
+      check(plan.exit===6&&plan.jumps===3&&result.includes('出口6番')&&el('guide').textContent.includes('計10本越え'),'fixed route')
       const initial=el('board').toDataURL()
       check(el('linked').textContent===String(board.bridges.length)&&el('landed').textContent==='180','counts')
       check(document.querySelectorAll('.won').length===1&&document.querySelector('.won').textContent===String(plan.exit),'highlight')
@@ -238,8 +295,8 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
     assert.equal(title,'NEEDLE PASS',size+' '+title)
   }
   for(const [size,name,body] of [['1440,900','start',''],['1280,800','trace',
-    "<script>el('entries').children[8].click();click('action');tick(70)</script>"],['390,844','done',
-    "<script>el('entries').children[8].click();click('action');click('secondary')</script>"]]){
+    "<script>el('entries').children[10].click();click('action');tick(101)</script>"],['390,844','done',
+    "<script>el('entries').children[10].click();click('action');click('secondary')</script>"]]){
     const file=join(capture,'needle-'+name+'.png')
     writeFileSync(page,fixture.replace('</body>',body+'</body>'))
     run(size,'--screenshot='+file,'--timeout=5000','--run-all-compositor-stages-before-draw')
