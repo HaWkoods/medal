@@ -1,0 +1,42 @@
+body{font-family:DeckLabels,system-ui,"Yu Gothic UI",Meiryo,"Hiragino Sans",sans-serif}
+.panel{gap:8px}
+.panel button{padding-inline:12px}
+.panel button[aria-pressed=true]:hover{background:#205170}
+.panel button[aria-pressed=false]{color:#bacbdf}
+#led[aria-pressed=true] svg{color:#ffda80;filter:drop-shadow(0 0 4px #fec34566)}
+#ball[aria-pressed=false] .dot{filter:grayscale(1);opacity:.5}
+.mode button{min-width:84px}
+@media(max-width:950px) and (min-width:741px){
+  .panel{gap:5px}
+  .panel button{padding-inline:9px;font-size:12px;gap:6px}
+  .lamp{gap:7px;padding-inline:9px}
+  .lamp input{width:15vw}
+}
+@media(max-width:740px){
+  .panel{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .panel button{min-height:58px;padding:6px 1px;flex-direction:column;gap:4px;font-size:12px}
+  .lamp{grid-area:1/1/2/5}
+  .mode button{min-width:68px;font-size:12px}
+  h1{white-space:nowrap}
+  dl div{padding:0 10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+  .mode button{padding-inline:7px;min-width:65px}
+  .panel{max-width:100%}
+  .panel button{min-height:36px;font-size:12px;gap:4px;flex-direction:row;padding:0 7px}
+  .lamp{gap:5px}.lamp input{width:12vw;min-width:50px}
+}
+@media(max-height:560px) and (orientation:landscape) and (max-width:650px){
+  .panel{gap:3px}
+  .panel button{padding:0 5px;font-size:11px}
+  .panel button svg,.panel button .dot,.lamp label span{display:none}
+  .lamp{padding:0 4px;border:0;gap:3px}.lamp input{width:11vw}
+  .lamp output{width:30px;font-size:11px}
+}
+@media(max-width:370px){
+  h1{font-size:12px}.brand{font-size:12px}
+  .brand small{font-size:7px}.prism{width:24px}
+  header{padding:0 10px;gap:7px}
+  .header-actions button{width:32px!important;min-height:32px}
+  .panel button{font-size:11px}
+}
