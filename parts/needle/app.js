@@ -1,25 +1,31 @@
 ;(()=>{
   'use strict'
-  const E=NeedleDrop,$=id=>document.getElementById(id)
+  const base=NeedleDrop,$=id=>document.getElementById(id)
+  const storageKey='needle-drop.v11.geometry'
+  function loadSettings(){
+    try{
+      const data=JSON.parse(localStorage.getItem(storageKey))
+      if(base.valid(data))return Object.fromEntries(Object.keys(base.limits).map(k=>[k,data[k]]))
+    }catch{/* Local files can run without storage. */}
+    return base.defaults
+  }
+  let E=base.create(loadSettings()),draft=null
   const canvas=$('board'),painter=NeedlePainter(canvas)
-  // Example throws with a visible skip. Discarded on the first selection.
-  const sample=E.settle([
-    [3.385,0.3652,0.2409],[3.6295,0.7518,0.2639],
-    [0.6976,0.736,-0.7784],[4.3985,0.4956,-1.3888],
-    [1.6439,0.4046,0.6844],[6.0906,0.5069,-0.6525],
-    [2.9426,0.3843,1.2332],[5.831,0.3177,-0.5013],
-    [1.0716,0.6841,-0.8879],[2.4151,0.6513,-0.4751],
-    [5.2451,0.7549,-0.5985],[3.0896,0.7605,0.1175],
-    [5.0449,0.484,-1.2664],[2.1173,0.676,1.4701],
-    [0.132,0.6409,-0.4352],[2.7873,0.5469,0.2874],
-    [4.9595,0.293,-0.8511],[1.6529,0.6657,0.0291],
-    [0.6001,0.7096,0.2633],[3.849,0.6987,0.159],
-  ].map(([theta,radius,angle])=>({theta,radius,angle})))
-  const state={mode:'select',board:sample,start:0,hover:0,route:null,count:180,inspect:false,
+  // Example throws are discarded on selection, never used in a draw.
+  const examples=[
+    [3.38504,.36522,.24094],[6.18044,.3926,.98739],[.6976,.73605,-.77841],
+    [4.39847,.4956,-1.38876],[1.64391,.40459,.68436],[1.07155,.68406,-.88787],
+    [2.41505,.65131,-.47511],[4.88281,.78437,-.41784],[3.08956,.76053,.11752],
+    [1.93889,.61151,.15674],[5.72485,.63297,.75243],[5.32761,.29068,-.79205],
+    [5.65429,.7835,.87417],[4.95947,.29298,-.85113],[2.34083,.30442,1.5555],
+    [4.00082,.74117,-.0134],[.53228,.68862,-.12833],[6.18013,.72391,.84182],
+    [.51476,.28557,1.11061]
+  ].map(([theta,radius,angle])=>({theta,radius,angle}))
+  const state={mode:'select',board:E.settle(examples),start:0,hover:0,route:null,count:180,inspect:false,
     elapsed:0,dropMs:0,runMs:0,paused:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}
   const entries=[],pads=[]
   const num=n=>n?String(n).padStart(2,'0'):'–'
-  const tracing='らせんに沿って進んでいます'
+  const tracing=()=>E.pitch?'らせんに沿って進んでいます':'外周に向かって進んでいます'
   const running=()=>state.mode==='fall'||state.mode==='trace'
   const text=(node,value)=>{if(node.textContent!==String(value))node.textContent=String(value)}
   const showPressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
@@ -56,10 +62,11 @@
     document.body.dataset.mode=mode
     document.body.dataset.ready=mode==='select'&&start?'yes':'no'
     const stage=paused?'一時停止':active?(mode==='fall'?'投下中':'追跡中'):done?'抽選結果':start?'選択中':state.board?'見本':'待機中'
-    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?tracing:
+    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?tracing():
       done?route.exit+'番に到着　'+(route.skipped?'計'+route.skipped+'本越え':'橋を'+route.steps+'回通過'):start?start+'番からスタートします':'出発する方向を選んでください'
     text($('stage'),stage);text($('guide'),guide)
     text($('inlet'),num(start));text($('outlet'),done?num(route.exit):'–')
+    $('tune').disabled=active
     $('choose').disabled=active
     $('choose').setAttribute('aria-label',start?'入口 '+start+'番を変更':'入口を選ぶ')
     $('inspect').hidden=!done
@@ -85,13 +92,17 @@
     else setButton('action','list','入口を選ぶ')
     const stops=done?route.path.filter(p=>p.id!==null).map(p=>(p.rail+1)+'番'+(p.skip?'（'+p.skip+'本越え）':'')):[]
     canvas.setAttribute('aria-label',done?'入口'+start+'番。'+(stops.length?'通過順 '+stops.join('、')+'。':'直進。')+'出口'+route.exit+'番。':
-      mode==='select'&&!start&&state.board?'18本のらせんと針の配置見本':guide)
+      mode==='select'&&!start&&state.board?'18本の線と針の配置見本':guide)
   }
   function paint(tones=false){
-    const {landed,linked,crossed,jump}=painter.draw(state)
+    if(draft){
+      painter.draw({mode:'preview',model:draft,start:state.start||1})
+      return
+    }
+    const {landed,linked,crossed,jump}=painter.draw({...state,model:E})
     if(state.mode==='trace'&&!state.paused&&!state.reduced){
       text($('stage'),jump?'飛び越し':'追跡中')
-      text($('guide'),jump?jump.from+'番→'+jump.to+'番　'+jump.skip+'本越え':tracing)
+      text($('guide'),jump?jump.from+'番→'+jump.to+'番　'+jump.skip+'本越え':tracing())
     }
     text($('landed'),landed);text($('linked'),state.mode==='select'?'–':linked)
     if(!tones||state.reduced)return
@@ -137,7 +148,7 @@
     if(!on)handle=requestAnimationFrame(frame)
   }
   function begin(replay){
-    if(running()||!state.start)return
+    if(draft||running()||!state.start)return
     if(!replay){
       try{
         const values=new Uint32Array(state.count*3)
@@ -158,13 +169,13 @@
     handle=requestAnimationFrame(frame)
   }
   function choose(n){
-    if(running())return
+    if(draft||running())return
     Object.assign(state,{start:n,route:null,board:null,elapsed:0,mode:'select',inspect:false,hover:0})
     controls();paint()
     if(n)ping(320+20*n)
   }
   function picker(){
-    if(running())return
+    if(draft||running())return
     $('chooser').showModal()
     pads[Math.max(0,state.start-1)].focus()
   }
@@ -183,7 +194,7 @@
     entries.push(newKey(i,'entries'));pads.push(newKey(i,'pads'))
   }
   for(const b of $('counts').children)b.onclick=()=>{
-    if(running())return
+    if(draft||running())return
     state.count=Number(b.dataset.n)
     if(state.mode==='done')choose(state.start)
     else controls()
@@ -223,12 +234,12 @@
     return E.pick(2*(e.clientX-r.left)/r.width-1,2*(e.clientY-r.top)/r.height-1)
   }
   canvas.onclick=e=>{
-    if(state.mode!=='select')return
+    if(draft||state.mode!=='select')return
     const n=lane(e)
     if(n)choose(n)
   }
   function highlight(n){
-    if(state.mode==='select'&&n!==state.hover){state.hover=n;paint()}
+    if(!draft&&state.mode==='select'&&n!==state.hover){state.hover=n;paint()}
   }
   canvas.onpointermove=e=>{if(e.pointerType!=='touch')highlight(lane(e))}
   canvas.onpointerleave=()=>highlight(0)
@@ -237,8 +248,15 @@
   }
   document.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||$('rules').open||$('chooser').open)return
+    if(draft){
+      if(e.key==='Escape')$('cancel').click()
+      if(e.key==='Enter'&&e.target.tagName==='INPUT'){
+        e.preventDefault();e.target.blur();$('apply').click()
+      }
+      return
+    }
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-      if(running())return
+      if(draft||running())return
       e.preventDefault()
       const sign=e.key==='ArrowLeft'?-1:1
       choose(state.start?(state.start-1+sign+E.lines)%E.lines+1:sign<0?E.lines:1)
@@ -251,6 +269,88 @@
     }
   })
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause(true)})
-  new ResizeObserver(()=>{painter.resize();paint()}).observe($('field'))
-  controls();paint()
+  function sizeDisc(){
+    $('field').style.setProperty('--scale',String((draft||E).settings.radius/base.limits.radius.max))
+    painter.resize()
+  }
+  // A preview contains one full-size needle. Editing never samples a draw.
+  const fields=[]
+  const labels={turns:'巻き数（周）',radius:'盤の半径',length:'針の長さ',width:'針の太さ'}
+  for(const [key,bounds] of Object.entries(base.limits)){
+    const row=document.createElement('div')
+    row.className='adjust'
+    const label=document.createElement('label')
+    label.htmlFor=key;label.textContent=labels[key]
+    const range=document.createElement('input'),number=document.createElement('input')
+    Object.assign(range,{type:'range',id:key,...bounds})
+    Object.assign(number,{type:'number',id:key+'Value',inputMode:bounds.step<1?'decimal':'numeric',...bounds})
+    number.setAttribute('aria-label',labels[key]+'の数値')
+    const low=document.createElement('small'),high=document.createElement('small')
+    low.textContent=bounds.min;high.textContent=bounds.max
+    row.append(label,number,low,range,high)
+    $('sliders').append(row)
+    fields.push({key,range,number,...bounds})
+    function update(value,editing=false){
+      if(!draft)return
+      draft=base.create({...draft.settings,[key]:value})
+      preview(editing?number:null)
+    }
+    range.oninput=()=>update(range.valueAsNumber)
+    number.oninput=()=>{
+      if(number.value!==''&&number.validity.valid)update(number.valueAsNumber,true)
+    }
+    number.onblur=()=>{
+      if(!draft)return
+      // The paired slider clamps typed values and snaps to the same increments.
+      if(Number.isFinite(number.valueAsNumber))range.value=number.value
+      update(range.valueAsNumber)
+    }
+  }
+  function changed(){
+    return fields.some(({key})=>draft.settings[key]!==E.settings[key])
+  }
+  function preview(editing=null){
+    const v=draft.settings
+    for(const {key,range,number,min,max} of fields){
+      range.value=v[key]
+      range.style.setProperty('--pct',(v[key]-min)*100/(max-min)+'%')
+      if(number!==editing)number.value=key==='width'?v[key].toFixed(1):String(v[key])
+    }
+    const degrees=Number((360*v.turns).toFixed(1)),ratio=Number((draft.length*50).toFixed(1))
+    text($('degrees'),'回転角 '+degrees+'°')
+    text($('proportion'),'針の長さは直径の'+ratio+'%')
+    text($('apply'),state.mode==='done'&&changed()?'適用して次へ':'適用')
+    canvas.setAttribute('aria-label','見本　巻き数'+v.turns+'周、半径'+v.radius+'、針の長さ'+v.length+'、太さ'+v.width)
+    sizeDisc();paint()
+  }
+  $('tune').onclick=()=>{
+    if(running()||draft)return
+    draft=E
+    $('tune').setAttribute('aria-expanded','true')
+    $('game').hidden=true;$('settings').hidden=false
+    document.body.dataset.tuning='yes'
+    preview()
+    $('turns').focus({preventScroll:true})
+  }
+  $('reset').onclick=()=>{draft=base.create();preview()}
+  function closeSettings(apply){
+    if(!draft)return
+    const replace=apply&&changed()
+    if(replace){
+      E=draft
+      try{localStorage.setItem(storageKey,JSON.stringify(E.settings))}catch{/* Page-only settings. */}
+      Object.assign(state,{board:state.start?null:E.settle(examples),mode:'select',route:null,
+        elapsed:0,inspect:false,hover:0})
+    }
+    draft=null
+    $('tune').setAttribute('aria-expanded','false')
+    $('game').hidden=false;$('settings').hidden=true
+    delete document.body.dataset.tuning
+    sizeDisc();controls();paint()
+    $('tune').focus({preventScroll:true})
+  }
+  $('cancel').onclick=()=>closeSettings(false)
+  $('apply').onclick=()=>closeSettings(true)
+  new ResizeObserver(()=>{painter.resize();paint()}).observe(canvas)
+  sizeDisc();controls();paint()
 })()
