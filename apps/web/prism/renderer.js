@@ -235,7 +235,7 @@ export function webglWheel(canvas) {
   canvas.addEventListener('webglcontextlost',event=>event.preventDefault())
   canvas.addEventListener('webglcontextrestored',()=>{
     draw=pipeline(gl)
-    if(last.length)paint(compact)
+    if(last.length)paint(false)
   })
   function paint(reduced){
     const width=Math.max(1,canvas.clientWidth)
