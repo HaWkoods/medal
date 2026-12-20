@@ -1,13 +1,21 @@
 // Single-shot viewer. Deliberately has no wallet, game or settlement calls.
-import {TAU, OUTER, STEP, launch, roll} from './physics.js'
+import {OUTER, STEP, launch, roll} from './physics.js'
 import {COLORS,RING} from './game.js'
-import {createWheel,position,readyBall,trace} from './wheel.js'
+import {createWheel,position,readyBall,trace,DRAIN} from './wheel.js'
 import {enable,ping,contactSound,soundOn} from './sound.js'
 
 const $=id=>document.getElementById(id)
 const draw=createWheel($('wheel'))
+$('follow').hidden=$('wheel').dataset.renderer!=='webgl2'
+$('follow').onclick=()=>{
+  const enabled=$('wheel').dataset.view!=='follow'
+  $('wheel').dataset.view=enabled?'follow':'wide'
+  $('follow').textContent=enabled?'全体表示':'接写 ×2'
+  $('follow').setAttribute('aria-pressed',String(enabled))
+  request()
+}
 const request=()=>{if(!raf)raf=requestAnimationFrame(tick)}
-let shot,frames,raf=0,time=0,start=0,last=0,speed=1,playing=false
+let shot,frames,end=0,raf=0,time=0,start=0,last=0,speed=1,playing=false
 let prepared=nextInput()
 function nextInput(){
   const values=crypto.getRandomValues(new Uint32Array(2))
@@ -15,12 +23,15 @@ function nextInput(){
   return launch(OUTER,()=>values[i++]/2**32)
 }
 function display(){
-  const ended=time>=shot.duration
-  draw(start+time,ended?null:position(frames,time,false),ended?{hole:shot.hole,inner:false}:null)
+  const ended=time>=end
+  const ball=position(frames,time,false)
+  draw(start+time,ball,ball?null:{hole:shot.hole,inner:false})
   $('elapsed').textContent=time.toFixed(2)+' 秒'
   $('seek').value=time
-  $('read').textContent=ended?'入賞　'+[...COLORS,'OUT','★'][RING[shot.hole]]:
+  const status=ended?'入賞　'+[...COLORS,'OUT','★'][RING[shot.hole]]:
     playing?'外周抽選中':'一時停止中　バーで位置を調整できます'
+  if($('read').textContent===status)return
+  $('read').textContent=status
   $('start').disabled=playing
   $('pause').disabled=ended
   $('pause').textContent=playing||ended?'一時停止':'再開'
@@ -41,11 +52,11 @@ function tick(now){
   }
   if(playing){
     const old=Math.floor(time/STEP)
-    time=Math.min(shot.duration,time+speed*dt)
+    time=Math.min(end,time+speed*dt)
     for(let i=old+1;i<=Math.floor(time/STEP);i++){
       if(frames[i]?.impact){contactSound(frames[i]);break}
     }
-    if(time>=shot.duration){
+    if(time>=end){
       playing=false
       ping(RING[shot.hole]===5?'out':RING[shot.hole]===6?'gate':RING[shot.hole])
     }else request()
@@ -73,7 +84,8 @@ $('start').onclick=()=>{
     start=clock
     time=0
     $('seek').disabled=false
-    $('seek').max=shot.duration
+    end=shot.duration+DRAIN
+    $('seek').max=end
     play()
   }catch{
     $('read').textContent='軌道を計算できませんでした。再度お試しください。'
@@ -96,8 +108,8 @@ $('speed').onclick=()=>{
 }
 $('seek').oninput=()=>{
   playing=false
-  time=Math.min(Number($('seek').value),shot.duration)
-  if(shot.duration-time<.001)time=shot.duration
+  time=Math.min(Number($('seek').value),end)
+  if(end-time<.001)time=end
   display()
 }
 $('audio').setAttribute('aria-pressed',String(soundOn()))

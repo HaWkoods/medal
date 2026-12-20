@@ -214,3 +214,5 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
   .observer #read{position:absolute;left:1%;top:5em;font-size:.96em;min-width:0;padding:.5em .8em;max-width:17vw}
   .observer .controls{padding:.45em}
 }
+#follow[aria-pressed=true]{color:#a4faee;border-color:#53dfd5}
+@media(max-width:520px){.demoLabel{display:none}.observer #follow{font-size:.94em}}

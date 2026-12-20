@@ -10,6 +10,7 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec3 color;
 layout(location=3) in float material;
 uniform vec2 screen;
+uniform vec2 pan;
 uniform vec2 rotation;
 uniform vec3 shift;
 out vec3 p;
@@ -30,7 +31,7 @@ void main(){
     paint.xy=vec2((normal.x+normal.z)/8.0,1.0-normal.y);
     forward+=.034;
   }
-  gl_Position=vec4(plane*screen,-forward,w);
+  gl_Position=vec4((plane-pan*w)*screen,-forward,w);
 }`
 
 export const fragmentSource=`#version 300 es
@@ -171,9 +172,9 @@ function pipeline(gl) {
   gl.enable(gl.DEPTH_TEST)
   legend(gl)
   const loc=name=>gl.getUniformLocation(program,name)
-  const screen=loc('screen'),rotation=loc('rotation'),shift=loc('shift'),time=loc('clock')
+  const screen=loc('screen'),pan=loc('pan'),rotation=loc('rotation'),shift=loc('shift'),time=loc('clock')
   const center=loc('ball'),axis=loc('axis'),gold=loc('gold'),prize=loc('prize')
-  const objects=meshes().map(vertices=>{
+  const upload=compact=>meshes(compact).map(vertices=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -184,14 +185,18 @@ function pipeline(gl) {
     }
     return {vao,count:vertices.length/10}
   })
+  const fine=upload(false)
+  let coarse,objects=fine
   function render(index,angle) {
     gl.uniform2f(rotation,Math.cos(angle),Math.sin(angle))
     gl.bindVertexArray(objects[index].vao)
     gl.drawArrays(gl.TRIANGLES,0,objects[index].count)
   }
-  return function draw(clock,ball,winner) {
+  return function draw(clock,ball,winner,compact,follow) {
+    objects=compact?(coarse??=upload(true)):fine
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight
-    const scale=Math.min(w/1.005,h/.732)
+    const scale=Math.min(w/1.005,h/.732)*(follow?2:1)
+    let x=ball?.x??0,y=ball?.y??0
     gl.viewport(0,0,w,h)
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     gl.uniform2f(screen,2*scale/w,2*scale/h)
@@ -201,8 +206,13 @@ function pipeline(gl) {
     if(winner) {
       const track=winner.inner?INNER:OUTER
       const angle=track.omega*clock+TAU*winner.hole/track.holes
-      gl.uniform3f(prize,track.orbit*Math.cos(angle),track.orbit*Math.sin(angle),track.mouth)
+      x=track.orbit*Math.cos(angle)
+      y=track.orbit*Math.sin(angle)
+      gl.uniform3f(prize,x,y,track.mouth)
     }else gl.uniform3f(prize,0,0,0)
+    // Pan on the track plane. Following the ball's height would hide bounces.
+    const k=1-.795601*y/1.60
+    gl.uniform2f(pan,follow?x/k:0,follow?-.606*y/k+.07:0)
     render(0,0)
     render(1,clock*OUTER.omega)
     render(2,clock*INNER.omega)
@@ -219,19 +229,38 @@ export function webglWheel(canvas) {
   const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'low-power'})
   if(!gl)return null
   let draw=pipeline(gl)
-  let last=[]
+  let last=[],previous=0,slow=0,budget=0,compact=false,timer=0
   canvas.dataset.renderer='webgl2'
   canvas.addEventListener('webglcontextlost',event=>event.preventDefault())
   canvas.addEventListener('webglcontextrestored',()=>{
     draw=pipeline(gl)
-    if(last.length)draw(...last)
+    if(last.length)paint(compact)
   })
-  return (...args)=>{
-    last=args
-    const ratio=Math.min(2,devicePixelRatio,1260/Math.max(1,canvas.clientWidth))
+  function paint(reduced){
+    const width=Math.max(1,canvas.clientWidth)
+    const ratio=reduced?Math.min(devicePixelRatio*.8,550/width):Math.min(2,devicePixelRatio,1260/width)
     const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio)
     if(!w||!h||gl.isContextLost())return
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-    draw(...args)
+    draw(...last,reduced,canvas.dataset.view==='follow')
+  }
+  return (...args)=>{
+    last=args
+    const now=performance.now(),delta=now-previous
+    previous=now
+    // Reduce mesh detail and fill rate only after sustained slow draws.
+    if(!compact&&delta>5&&delta<240){
+      if(delta>31)slow++
+      if(++budget===10){
+        compact=slow>=7
+        if(compact)canvas.dataset.detail='compact'
+        budget=slow=0
+      }
+    }
+    paint(compact)
+    if(compact){
+      clearTimeout(timer)
+      timer=setTimeout(()=>paint(false),300)
+    }
   }
 }

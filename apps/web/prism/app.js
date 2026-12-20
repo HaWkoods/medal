@@ -259,7 +259,7 @@ function frame(now) {
       if(frames[i].impact){contactSound(frames[i]);break}
     }
     run.impact=step
-    draw(clock+t,capture?null:position(frames,t,inner),capture?{inner,hole:shot.hole}:null)
+    draw(clock+t,position(frames,t,inner),capture?{inner,hole:shot.hole}:null)
     if(capture&&!run.shown)land()
   }
   if(run)requestDraw()

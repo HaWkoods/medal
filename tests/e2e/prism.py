@@ -50,10 +50,14 @@ def check(browser, url):
     expect(page.locator('#pause')).to_have_text('再開')
     page.evaluate("""()=>{
         const bar=document.getElementById('seek')
-        bar.value=Number(bar.max)-.075
+        bar.value=Number(bar.max)-.177
         bar.dispatchEvent(new Event('input'))
     }""")
+    page.click('#follow')
+    expect(page.locator('#wheel')).to_have_attribute('data-view','follow')
+    page.wait_for_timeout(400)
     shot('machine-rim')
+    page.click('#follow')
     page.click('#pause')
     expect(page.locator('#read')).to_contain_text('入賞')
     outcome=page.locator('#read').inner_text()
@@ -93,6 +97,8 @@ def check(browser, url):
     expect(page.locator('#during')).to_be_visible()
     expect(page.locator('#start')).to_be_disabled()
     page.click('#speed')
+    page.wait_for_timeout(1100)
+    print('PRISM detail',page.locator('#wheel').get_attribute('data-detail'),flush=True)
     interval=page.evaluate("""()=>new Promise(resolve=>{
         const times=[]
         function tick(t){

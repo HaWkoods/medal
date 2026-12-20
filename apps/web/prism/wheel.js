@@ -37,7 +37,20 @@ export function trace(shot,inner,start) {
   }
   return frames
 }
+// After the sensor, let the sphere descend behind the opaque front wall.
+// The extra frames cannot affect scoring. Its radius stays constant throughout.
+export const DRAIN=.14
 export function position(frames,t,inner) {
+  const end=frames.at(-1)
+  if(t>end.t){
+    const dt=t-end.t
+    const v=(end.z-frames.at(-2).z)/STEP
+    const z=end.z+v*dt-4.905*dt*dt
+    if(z<-.096||dt>=DRAIN)return null
+    const angle=(inner?INNER:OUTER).omega*dt
+    const c=Math.cos(angle),s=Math.sin(angle)
+    return {...end,x:end.x*c-end.y*s,y:end.y*c+end.x*s,z,inner}
+  }
   const i=Math.min(Math.floor(t/STEP),frames.length-1)
   const prev=frames[i],next=frames[i+1]||prev
   const mix=Math.max(0,Math.min(1,(t-prev.t)/STEP))

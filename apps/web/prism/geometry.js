@@ -10,7 +10,7 @@ const top=[0,0,1]
 const normal=(a,r,z)=>[r*Math.cos(a),r*Math.sin(a),z]
 const polar=(r,a,z,x=0,y=0)=>[x+r*Math.cos(a),y+r*Math.sin(a),z]
 const tone=(hex,k=1)=>[(hex>>16)*k/255,((hex>>8)&255)*k/255,(hex&255)*k/255]
-function mesh() {
+function mesh(compact) {
   const data=[]
   function vertex(p,n,color,m){
     data.push(p[0],p[1],p[2],n[0],n[1],n[2],color[0],color[1],color[2],m)
@@ -21,7 +21,7 @@ function mesh() {
   }
   // Revolve a profile. Optional tangent angles give smooth normals across fillets.
   function strip(r,z,R,Z,color,mat=RESIN,opts={}) {
-    const {x=0,y=0,from=0,to=TAU,steps=128,k=1,end=k}=opts
+    const {x=0,y=0,from=0,to=TAU,steps=compact?64:128,k=1,end=k}=opts
     const a0=opts.n0??Math.atan2(z-Z,R-r),a1=opts.n1??a0
     const c0=tone(color,k),c1=tone(color,end)
     let p,q,np,nq
@@ -53,7 +53,7 @@ function mesh() {
       if(i)quad(u,v,B,A,n,n,N,N,tone(pearl),tone(pearl),METAL)
       u=A;v=B;n=N
     }
-    bead(tip*c,tip*s,0,r,pearl,METAL)
+    bead(tip*c,tip*s,0,r,pearl,METAL,compact?6:12,compact?2:5)
   }
   function pocket(track,angle,color,id) {
     const {orbit,mouth,bevel,back,holes}=track
@@ -62,30 +62,37 @@ function mesh() {
     const throat=mouth-bevel
     // Connect the circular mouth to the four boundaries of its sector,
     // leaving a real hole through the plate. No opaque disk under the opening.
-    const options={x,y,steps:40}
+    const side=compact?5:10,facets=4*side
+    const options={x,y,steps:facets}
     let previous,lip
-    for(let j=0;j<=40;j++){
-      const u=j/10,t=u%1
+    for(let j=0;j<=facets;j++){
+      const u=j/side,t=u%1
       const [r,theta]=u<1?[edge,-half+t*pitch]:
         u<2?[edge-(edge-back)*t,half]:
-        u<3?[back,half-t*pitch]:[back+(edge-back)*(j===40?1:t),-half]
+        u<3?[back,half-t*pitch]:[back+(edge-back)*(j===facets?1:t),-half]
       const point=polar(r,angle+theta,0)
       const arc=polar(mouth,Math.atan2(point[1]-y,point[0]-x),0,x,y)
       if(j)quad(previous,lip,arc,point,top,top,top,top,tone(color,.82),tone(color,1.15),RESIN)
       previous=point;lip=arc
     }
     strip(0,-.095,throat,-.095,0x040611,WELL,options)
-    strip(throat,-.095,throat,-.024,color,WELL,{...options,k:.02,end:.28})
-    strip(throat,-.024,throat,-.022,pearl,WELL,{...options,k:.3,end:.48})
-    strip(throat,-.022,throat,-.008,color,WELL,{...options,k:.28,end:.84})
-    strip(throat,-.008,throat,-bevel,color,WELL,{...options,k:.68,end:.8})
-    for(let j=0;j<5;j++){
-      const b=j*Math.PI/10,a=b+Math.PI/10
+    if(compact) {
+      strip(throat,-.095,throat,-.024,color,WELL,{...options,k:.02,end:.25})
+      strip(throat,-.024,throat,-bevel,color,WELL,{...options,k:.25,end:.8})
+    }else{
+      strip(throat,-.095,throat,-.024,color,WELL,{...options,k:.02,end:.28})
+      strip(throat,-.024,throat,-.022,pearl,WELL,{...options,k:.3,end:.48})
+      strip(throat,-.022,throat,-.008,color,WELL,{...options,k:.28,end:.84})
+      strip(throat,-.008,throat,-bevel,color,WELL,{...options,k:.68,end:.8})
+    }
+    const fillet=compact?2:5
+    for(let j=0;j<fillet;j++){
+      const b=j*Math.PI/(2*fillet),a=b+Math.PI/(2*fillet)
       strip(mouth-bevel*Math.cos(b),bevel*(Math.sin(b)-1),
         mouth-bevel*Math.cos(a),bevel*(Math.sin(a)-1),color,RESIN,
-        {...options,n0:b-Math.PI/2,n1:a-Math.PI/2,k:.7+j*.11,end:.81+j*.11})
+        {...options,n0:b-Math.PI/2,n1:a-Math.PI/2,k:.7+.55*j/fillet,end:.7+.55*(j+1)/fillet})
     }
-    const sector={from:angle-half,to:angle+half,steps:10}
+    const sector={from:angle-half,to:angle+half,steps:side}
     // Thick sloping coloured shoulder behind each pocket.
     const z=track===OUTER?.028:.025
     strip(back-.039,z,back-.009,z,color,RESIN,sector)
@@ -102,8 +109,8 @@ function mesh() {
   return {strip,bead,pocket,finish:()=>new Float32Array(data)}
 }
 
-function housing() {
-  const {strip,bead,finish}=mesh()
+function housing(compact) {
+  const {strip,bead,finish}=mesh(compact)
   for(const t of [OUTER,INNER]){
     const min=t.orbit+t.mouth,max=t.wall+RADIUS,z=laneHeight(t,max)
     strip(min,0,max,z,0xcdecf9,CERAMIC,{k:.87,end:1})
@@ -124,7 +131,7 @@ function housing() {
       strip(.431,-.066,.410,-.071,ink,RESIN)
       for(let i=0;i<96;i++){
         const a=i*TAU/96
-        bead(.445*Math.cos(a),.445*Math.sin(a),.048,i%4?.0043:.0064,i%4?ice:0xffdf76,LAMP,8,3)
+        bead(.445*Math.cos(a),.445*Math.sin(a),.048,i%4?.0043:.0064,i%4?ice:0xffdf76,LAMP,compact?5:8,compact?1:3)
         strip(.458,-.028,.448,-.053,0x24a4b8,METAL,{from:a,to:a+.024,steps:2})
       }
     }else{
@@ -138,13 +145,13 @@ function housing() {
   bead(0,0,.034,.009,0xff6153,RESIN)
   return finish()
 }
-function rotor(t,list) {
-  const {pocket,finish}=mesh()
+function rotor(t,list,compact) {
+  const {pocket,finish}=mesh(compact)
   list.forEach((id,i)=>pocket(t,i*TAU/t.holes,enamel[id],id))
   return finish()
 }
-export function meshes() {
-  const ball=mesh()
-  ball.bead(0,0,0,RADIUS,0xff3921,BALL,40,24,true)
-  return [housing(),rotor(OUTER,RING),rotor(INNER,INSIDE),ball.finish()]
+export function meshes(compact=false) {
+  const ball=mesh(compact)
+  ball.bead(0,0,0,RADIUS,0xff3921,BALL,compact?24:40,compact?12:24,true)
+  return [housing(compact),rotor(OUTER,RING,compact),rotor(INNER,INSIDE,compact),ball.finish()]
 }
