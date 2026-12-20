@@ -110,7 +110,10 @@ float shadowAt(vec3 hit){
   if(max(max(abs(q.x),abs(q.y)),abs(q.z))>.986)return 1.;
   vec3 uv=q*.5+.5;
   float w=(mat==4?12.8:2.05)*.5/extent.x;
-  uv.z-=.5*.87/extent.x;
+  uv.z-=.5*(compact?1.18:.87)/extent.x;
+  // In motion the reduced shadow map uses the lower left quadrant of
+  // the same depth texture. Both the tap footprint and UVs must scale.
+  if(compact){uv.xy*=.5;w*=.5;}
   int taps=compact?4:10;
   float v=0.;
   vec2 dir=vec2(1.,0.);
@@ -355,6 +358,8 @@ void main(){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('影の描画を初期化できません')
     gl.enable(gl.DEPTH_TEST)
 
+    // Front pieces first allow early depth rejection on the receiver plate.
+    const order=['ball','rail','pockets','bed','base','floor']
     let previousShadow
     function use(mat,params){
       gl.useProgram(mat.id)
@@ -375,7 +380,8 @@ void main(){
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
       const params=frame(state,w,h)
       const drawParts=mat=>{
-        for(const [name,{start,count}] of Object.entries(groups)){
+        for(const name of order){
+          const {start,count}=groups[name]
           if((name==='floor'&&mat===shadow)||state[name]===false||!count)continue
           gl.uniform3fv(mat.shift,params.shifts[name])
           gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4)
@@ -387,7 +393,8 @@ void main(){
         state.pockets,state.ball&&state.azimuth].join('/')
       if(key!==previousShadow){
         gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
-        gl.viewport(0,0,size,size)
+        const resolution=compact?size/2:size
+        gl.viewport(0,0,resolution,resolution)
         gl.clear(gl.DEPTH_BUFFER_BIT)
         use(shadow,params)
         drawParts(shadow)
