@@ -31,7 +31,7 @@ globalThis.PrismPocket = (()=>{
   }
   // A closed series of sections, from the inside of the bore to the outside
   // of the casing. Each row advances clockwise around the local aperture.
-  function tile(steps,compact,height) {
+  function tile(steps,compact,height,linerDepth=13) {
     const rows=[]
     function outline(front,rear,angle) {
       const result=[]
@@ -48,8 +48,9 @@ globalThis.PrismPocket = (()=>{
     const bore=fn=>directions.map(([x,y])=>fn(x,y))
     const join=bore((x,y)=>height(throat*x,throat*y)-round)
     // The varying height of the throat leaves an uninterrupted rolled edge.
+    // Seat the last straight section below even the deepest entrance.
     // w carries ambient visibility. The mouth is genuinely open.
-    for(const [z,r,w] of [[-30,31,.012],[-29,31,.038],[-22,31,.1],[-21,31,.12],[-13,31,.24]])
+    for(const [z,r,w] of [[-30,31,.012],[-29,31,.038],[-22,31,.1],[-21,31,.12],[-linerDepth,31,.24]])
       rows.push(bore((x,y)=>[x*r,y*r,z,w]))
     // A pressure-fit liner, with a recessed groove and rolled shoulder.
     for(const [z,r,w] of [[-6,31,.50],[-4,31,.56],[-3.4,31.16,.61],[-2.9,31.7,.43],
@@ -95,7 +96,7 @@ globalThis.PrismPocket = (()=>{
   function build(count=3,withBall=false,compact=false,profile=height,fit={}) {
     if(![1,3,24].includes(count))throw RangeError('sector count')
     const steps=compact?(count===24?8:20):(count===24?14:48)
-    const rows=tile(steps,compact,profile)
+    const rows=tile(steps,compact,profile,fit.linerDepth)
     const vertices=[],indices=[]
     const vertex=(p,n,c,m,w=1)=>{
       vertices.push(...p,...n,...c,m,w)

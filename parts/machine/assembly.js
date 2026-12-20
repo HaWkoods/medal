@@ -4,25 +4,25 @@ globalThis.PrismMachine=(()=>{
   'use strict'
   const {min,max,sin,cos,atan2,hypot,PI}=Math
   const track=PrismRoll.track,outer=track(false),inner=track(true)
-  const outerSpeed=1420
+  const outerSpeed=1520
   const smooth=t=>{const u=min(1,max(0,t));return u*u*(3-2*u)}
   function pocketHeight(x,y){
     const r=hypot(x,y+outer.orbit)
-    // A short ramp from the fixed lane into the open end of each U.
-    // Drop the ramp towards the seams to expose the two rounded tips.
+    // Dish the middle of the entrance. The two ends still carry a
+    // rolling ball while the centre can drop below the rim before impact.
+    const base=1.6,back=31*smooth((289-r)/29)
     const gate=1-.88*smooth((Math.abs(x)-21)/21)
-    const back=31*smooth((289-r)/29)
-    const base=1.6,rise=13.5,gap=.9
-    const grade=(PrismRoll.lane(outer.lo)-(base+rise+gap))/(350-328)
-    const front=rise*smooth((r-306)/22)+max(0,r-328)*grade
-    return base+back+front*gate
+    const grade=(PrismRoll.lane(outer.lo)-(base+.9))/(350-344)
+    const front=max(0,r-344)*grade
+    const recess=3.5*smooth((r-302)/15)*smooth((346-r)/9)*(1-smooth((Math.abs(x)-7)/21))
+    return base+back+front*gate-recess
   }
   // The arc is tangent to the two radial seams. Each leg contributes half
   // of one rounded divider, so adjacent legs form one convex crest.
   function collar(compact,vertex,connect){
-    const arm=compact?5:9,arch=compact?18:32,cap=compact?6:10
+    const arm=compact?11:19,arch=compact?18:32,cap=compact?6:10
     const path=[],outline=[],outside=[]
-    const tip=17.5,side=20.5,rear=28,reach=21,width=17
+    const tip=4,side=3,rear=46,reach=25,width=15
     const half=PI/outer.holes,turn=PI/2-half
     const radius=outer.orbit*sin(half)
     const leg=(reach+radius*sin(half))/cos(half)
@@ -34,7 +34,9 @@ globalThis.PrismMachine=(()=>{
       const y=outer.orbit-c*radius+cos(half)*leg*t
       const blend=smooth((c-sin(half))/(1-sin(half)))
       const w=wide+(8-wide)*blend+(width-wide)*smooth(t)
-      const z=side+(rear-side)*blend+(tip-side)*t
+      // The tall return blocks the back of the pocket. A short saddle
+      // joins it to a low, broad tip on the track side of the opening.
+      const z=side+(rear-side)*smooth((311-y)/11)+(tip-side)*smooth((y-320)/10)
       path.push({x,y,w,z,nx:-s,ny:c})
       if(!t){
         const edge=cos(turn-Math.abs(a))
@@ -81,7 +83,7 @@ globalThis.PrismMachine=(()=>{
     }
   }
   const fit=Object.freeze({lane:PrismRoll.lane,pocketHeight,collar,
-    guard:57,stripRise:14.6,railLift:outer.railLift})
+    guard:57,linerDepth:18,stripRise:14.6,railLift:outer.railLift})
   const views=Object.freeze({full:[-.13,.64],overhead:[0,PI/2],follow:[-.08,.93]})
   function camera(s,mode){
     const [yaw,tilt]=views[mode]
@@ -163,7 +165,7 @@ globalThis.PrismMachine=(()=>{
     if(s.mode==='follow'){
       // A horizontal dolly with fixed heading. Preserve the vertical motion
       // of the ball, even when its centre goes below the lip of the pocket.
-      out.target=[x*.97,y*.97,inside?12:21]
+      out.target=[x*.97,y*.97,inside?12:16]
       out.view[2]=3.55*max(107,108*h/w)
       out.pan=-.056
     }

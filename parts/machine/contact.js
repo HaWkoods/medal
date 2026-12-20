@@ -98,7 +98,7 @@ globalThis.PrismContact=(()=>{
       if(lower(root,x,y,z)<q.d2)visit(root,x,y,z,q)
       return q.d2<r*r?q:null
     }
-    return {nearest,triangles:list.length}
+    return {nearest,triangles:list.length,top:root.Z}
   }
   return Object.freeze({surface})
 })()

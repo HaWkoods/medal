@@ -16,6 +16,8 @@ export function inspect(shot){
   const tau=2*Math.PI,pitch=tau/holes,visits=[]
   let visit=null,advance=0,theta=azimuth,contact=false,back=false
   let entry,firstHit,previous=shot.frames[0],bounces=0,rimTime=0
+  let minRadius=Infinity,innerCrossing=Infinity,lastSector
+  let runAt,longestRide=0
   let strikeAt=-Infinity,descending=false,trough=null,peak=previous.z
   for(const f of shot.frames){
     const angle=Math.atan2(f.x,f.y)
@@ -29,7 +31,22 @@ export function inspect(shot){
     }
     const r=Math.hypot(f.x,f.y)
     if(r<=lo)entry??=f.t
-    if(f.onRim)rimTime+=f.t-previous.t
+    if(f.onRim){
+      rimTime+=f.t-previous.t
+      runAt??=previous.t
+      longestRide=Math.max(longestRide,f.t-runAt)
+    }else runAt=undefined
+    const base=phase+motor*f.t,i=Math.round((angle-base)/pitch)
+    const id=(i%holes+holes)%holes
+    // Keep tracking the outgoing leg until a new bore is reached.
+    const latest=visits.at(-1)
+    if(latest)latest.furthest=Math.max(latest.furthest,r)
+    // Measure crossing of the partition in the moving frame. A normal
+    // transfer around the low ends of the arms stays outside this band.
+    minRadius=Math.min(minRadius,r)
+    if(lastSector!==undefined&&lastSector!==id)
+      innerCrossing=Math.min(innerCrossing,r,Math.hypot(previous.x,previous.y))
+    lastSector=id
     // Count a trough near a real impulse, allowing for hits on either
     // half-step. Require 3 mm of descent and lift to reject contact chatter.
     peak=Math.max(peak,f.z)
@@ -47,18 +64,19 @@ export function inspect(shot){
     previous=f
     if(contact&&r>378)back=true
     if(Math.abs(r-orbit)>=throat){visit=null;continue}
-    const base=phase+motor*f.t,i=Math.round((angle-base)/pitch)
-    const a=base+i*pitch,id=(i%holes+holes)%holes
+    const a=base+i*pitch
     const d=Math.hypot(f.x-orbit*Math.sin(a),f.y-orbit*Math.cos(a))
     if(d>=throat){visit=null;continue}
     if(!visit||visit.id!==id){
-      visit={id,start:f.t,low:f.z,lowAt:f.t,riseTo:f.z,impact:0,strike:0}
+      visit={id,start:f.t,low:f.z,lowAt:f.t,riseTo:f.z,impact:0,strike:0,furthest:r,suspended:false}
       visits.push(visit)
     }
     if(f.z<visit.low){
       visit.low=visit.riseTo=f.z
       visit.lowAt=f.t
+      visit.furthest=r
     }
+    if(d<=throat-23&&f.z>23)visit.suspended=true
     if(hit)visit.strike=Math.max(visit.strike,f.impact)
     if(hit&&f.z<=23)visit.impact=Math.max(visit.impact,f.impact)
     visit.riseTo=Math.max(visit.riseTo,f.z)
@@ -68,11 +86,16 @@ export function inspect(shot){
   const delta=last?Math.abs(last.id-shot.hole):0
   const nearby=delta===1||delta===holes-1
   const adjacent=nearby&&lifted(last)
+  const direct=adjacent&&last.furthest<lo
+  const returned=exits.some(v=>lifted(v)&&v.furthest>378)
+  const overWall=!inside&&(minRadius<=orbit-throat||innerCrossing<=orbit+15)
+  const overHole=!inside&&exits.some(v=>v.suspended&&v.low>23)
   const climb=v=>v.strike>105&&v.riseTo-v.low>=6
   const transfer=nearby&&climb(last)
   return {visits,back,adjacent,escaped:exits.some(lifted),laps:Math.abs(advance)/tau,
     approach:shot.duration-entry,fromHit:firstHit===undefined?null:shot.duration-firstHit,
-    bounces,rimTime,climbed:exits.some(climb),transfer,
+    bounces,rimTime,longestRide,minRadius,innerCrossing,direct,returned,overWall,overHole,
+    climbed:exits.some(climb),transfer,
     finish:shot.duration-visits[0].start}
 }
 
@@ -84,6 +107,7 @@ function compare(count){
   for(const inside of [false,true]){
     const {low,high,motor,holes,orbit,throat}=PrismRoll.track(inside)
     const results=[1/480,1/960].map(dt=>({dt,exits:0,escaped:0,adjacent:0,returns:0,
+      direct:0,returned:0,rides:0,overWall:0,overHole:0,minRadius:Infinity,innerCrossing:Infinity,
       meanApproach:0,contacted:0,meanFromHit:0,meanBounces:0,multiple:0,climbed:0,transfer:0,meanRimTime:0,
       minTime:Infinity,maxTime:0,meanTime:0,meanLaps:0,underOne:0,meanFinish:0,histogram:Array(holes).fill(0)}))
     let complete=0,changed=0
@@ -106,6 +130,13 @@ function compare(count){
         if(m.adjacent)r.adjacent++
         if(m.back)r.returns++
         if(m.climbed)r.climbed++
+        if(m.direct)r.direct++
+        if(m.returned)r.returned++
+        if(m.longestRide>=.1)r.rides++
+        if(m.overWall)r.overWall++
+        if(m.overHole)r.overHole++
+        r.minRadius=Math.min(r.minRadius,m.minRadius)
+        r.innerCrossing=Math.min(r.innerCrossing,m.innerCrossing)
         if(m.transfer)r.transfer++
         if(m.bounces>=2)r.multiple++
         r.meanBounces+=m.bounces
@@ -134,4 +165,29 @@ function compare(count){
     if(complete!==count)process.exitCode=1
   }
 }
-if(import.meta.main)compare(Number(process.argv[2]??1200))
+// Exercise every slider speed at 100 positions over a full pocket pitch.
+function grid(){
+  const skin=PrismMachine.create().surface()
+  const {low,high,holes}=PrismRoll.track(false)
+  const pitch=2*Math.PI/holes
+  const stats={count:0,timeouts:0,overWall:0,overHole:0,escaped:0,direct:0,returned:0,rides:0,
+    maxTime:0,minRadius:Infinity,innerCrossing:Infinity}
+  for(let i=0;i<100;i++)for(let speed=low;speed<=high;speed+=10){
+    const shot=PrismRoll.simulate(skin,{speed,phase:i*pitch/100})
+    stats.count++
+    if(shot.hole<0){stats.timeouts++;continue}
+    const trace=inspect(shot)
+    for(const key of ['overWall','overHole','escaped','direct','returned'])if(trace[key])stats[key]++
+    if(trace.longestRide>=.1)stats.rides++
+    stats.maxTime=Math.max(stats.maxTime,shot.duration)
+    stats.minRadius=Math.min(stats.minRadius,trace.minRadius)
+    stats.innerCrossing=Math.min(stats.innerCrossing,trace.innerCrossing)
+  }
+  console.log(JSON.stringify(stats))
+  if(stats.timeouts||stats.overWall||stats.overHole||!stats.direct||!stats.returned||!stats.rides)
+    process.exitCode=1
+}
+if(import.meta.main){
+  if(process.argv[2]==='--grid')grid()
+  else compare(Number(process.argv[2]??1200))
+}

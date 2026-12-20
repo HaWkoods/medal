@@ -5,7 +5,7 @@ globalThis.PrismRoll=(()=>{
   'use strict'
   const {sin,cos,hypot,abs,max,min,round,sqrt,atan2,PI}=Math
   const R=23,tau=2*PI,g=9810,step=1/480,limit=20
-  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,zero:258,slope:.23,railLift:18,wall:425,hub:244.7,
+  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,zero:308,slope:.23,railLift:18,wall:425,hub:244.7,
     motor:.41,drag:.11,low:1240,high:1720,dir:-1})
   const inner=Object.freeze({holes:6,orbit:115,throat:36,lo:156,zero:156,slope:.19,wall:210,hub:56,
     motor:-.54,drag:.30,low:850,high:1110,dir:1})
@@ -44,10 +44,15 @@ globalThis.PrismRoll=(()=>{
       const c=w-(wx*ny-wy*nx)*R
       const normal=a*nx+b*ny+c*nz
       if(normal>=0)return
-      const force=-normal*(normal < -85?1+bounce:1)
+      // At grazing speed the rounded divider supports rolling contact.
+      // Blend into full restitution between 215 and 340 mm/s of approach.
+      const restitution=material==='divider'
+        ? bounce*min(1,max(0,(-normal-215)/125))
+        : normal < -85 ? bounce : 0
+      const force=-normal*(1+restitution)
       const dx=a-normal*nx,dy=b-normal*ny,dz=c-normal*nz
       const slip=sqrt(dx*dx+dy*dy+dz*dz)
-      const mu=material==='divider'?.10:!inside&&material==='lip'?.12:.205
+      const mu=material==='divider' ? .065 : !inside&&material==='lip' ? .075 : .205
       const friction=slip>0?min(2/7,mu*force/slip):0
       u+=force*nx-dx*friction;v+=force*ny-dy*friction;w+=force*nz-dz*friction
       const torque=2.5*friction/R
@@ -71,22 +76,23 @@ globalThis.PrismRoll=(()=>{
         if(d>0&&d<R)hit(dr*x/(d*r),dr*y/(d*r),dz/d,R-d,0,.33,'edge')
       }
     }
-    function moduleContact(angle){
+    function moduleContact(angle,tolerance){
       const s=sin(angle),c=cos(angle)
       const X=c*x-s*y,Y=s*x+c*y
-      const q=skin.nearest(X,Y,z,R,scratch)
-      if(!q)return
+      const q=skin.nearest(X,Y,z,R-tolerance,scratch)
+      if(!q)return false
       const d=sqrt(q.d2)
       if(d<1e-9)throw Error('Degenerate contact')
       const side=q.collar
       if(side&&q.z>.55*d)onRim=true
       const tube=z<-5&&abs(q.z)<5
       hit((c*q.x+s*q.y)/d,(c*q.y-s*q.x)/d,q.z/d,R-d,motor,
-        tube?.32:side?.83:.76,tube?'tube':side?'divider':'lip')
+        tube ? .32 : side ? .89 : .88,tube?'tube':side?'divider':'lip')
+      return true
     }
     function plates(t){
       const r=sqrt(x*x+y*y)
-      if(r>lo+R||z>(inside?R+.4:R+35))return
+      if(r>lo+R||z>R+(inside ? .4 : skin.top))return
       const base=phase+motor*t,unit=(atan2(x,y)-base)/pitch
       const index=round(unit),a=base+index*pitch
       const dx=x-orbit*sin(a),dy=y-orbit*cos(a),d=hypot(dx,dy)
@@ -103,9 +109,17 @@ globalThis.PrismRoll=(()=>{
         if(d>0&&dist>0&&dist<R+lip)
           hit(dx*dr/(d*dist),dy*dr/(d*dist),dz/dist,R+lip-dist,motor,.5,'lip')
       }else{
-        moduleContact(a)
-        if(r*sin((.5-abs(unit-index))*pitch)<R)
-          moduleContact(a+(unit<index?-pitch:pitch))
+        // At the foot of the raised wall the ball can touch the saddle
+        // and the upright at once. Resolve any remaining interference
+        // after the nearest face has moved the centre.
+        const shared=r*sin((.5-abs(unit-index))*pitch)<R
+        const neighbor=a+(unit<index?-pitch:pitch)
+        for(let j=0;j<3;j++){
+          const tolerance=j===0?0:1e-5
+          const local=moduleContact(a,tolerance)
+          const other=shared&&moduleContact(neighbor,tolerance)
+          if(!local&&!other)break
+        }
       }
     }
     function rotateStripe(h){
