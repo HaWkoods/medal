@@ -10,8 +10,8 @@ import '../parts/needle/engine.js'
 
 const Root=globalThis.NeedleDrop
 // Keep the previous 120-degree fixtures as regression cases.
-const E=Root.create({turns:1/3})
-const shot=(theta:number,radius:number,angle=0)=>({theta,radius,angle})
+const E=Root.create({turns:1/3,minLength:72,maxLength:72})
+const shot=(theta:number,radius:number,angle=0)=>({theta,radius,angle,length:.72})
 const close=(x:number,y:number)=>assert.ok(Math.abs(x-y)<1e-9,x+' vs '+y)
 
 // Independent check in radius space. Intersect the infinite needle line
@@ -39,7 +39,7 @@ function byRadius(n:ReturnType<typeof shot>,M=E){
         else b=m
       }
       const r=(a+b)/2,t=r*Math.sin(u(r))-s0
-      if(Math.abs(t)<M.length/2)hits.push({rail,r,t})
+      if(Math.abs(t)<n.length/2)hits.push({rail,r,t})
     }
   }
   return hits.sort((a,b)=>a.t-b.t)
@@ -109,7 +109,7 @@ test('らせん • 端の接触と接線は除外。再交差時も両端以外
   const a=Math.atan(1/E.pitch),r=.51
   const tangent=shot(E.step*3+E.pitch*Math.log(r/E.rim),r,a)
   assert.ok(E.contacts(tangent).every(p=>p.rail!==3))
-  const x=.55,t=E.length/2,h=Math.hypot(x,t)
+  const x=.55,t=E.minLength/2,h=Math.hypot(x,t)
   const theta=4*E.step+E.pitch*Math.log(h/E.rim)-Math.atan2(t,x)
   assert.ok(!E.contacts(shot(theta,x)).some(p=>p.rail===4))
   assert.ok(E.contacts(shot(theta,-.0001+x)).some(p=>p.rail===4&&p.t>.359))
@@ -178,20 +178,20 @@ test('らせん • 固定シードで全経路を逆引きし、境界をまた
 })
 
 test('盤面設定 • 初期値は1周。半径と針を同率で拡大すると経路は変わらない',()=>{
-  assert.deepEqual(Root.settings,{turns:1,radius:100,length:72,width:2.2})
+  assert.deepEqual(Root.settings,{turns:1,radius:100,minLength:48,maxLength:96,width:2.2})
   assert.ok(Root.valid(Root.defaults))
   close(Root.pitch*Math.log(Root.rim/Root.hub),2*Math.PI)
   for(const v of [null,undefined,{},'bad',[]])assert.ok(!Root.valid(v))
-  for(const [k,v] of [['turns',-.01],['turns',3.01],['length',19],['length',101],
+  for(const [k,v] of [['turns',-.01],['turns',3.01],['minLength',19],['maxLength',101],['minLength',97],['maxLength',47],
     ['width',.59],['width',4.1],['radius',69],['radius',111],['width','1'],['turns',Infinity]]){
     assert.ok(!Root.valid({...Root.settings,[k]:v}))
     assert.throws(()=>Root.create({[k]:v}),RangeError)
   }
-  for(const [k,v] of [['turns',.003],['radius',88.7],['length',71.4],['width',.71]])
+  for(const [k,v] of [['turns',.003],['radius',88.7],['minLength',71.4],['maxLength',94.1],['width',.71]])
     assert.ok(!Root.valid({...Root.settings,[k]:v}))
-  const A=Root.create({length:80,width:3}),B=Root.create({radius:75,length:60,width:2.25})
-  close(A.length,B.length);close(A.width,B.width);close(A.bridgeGap,B.bridgeGap)
-  assert.ok(Root.create({radius:75}).length>Root.length)
+  const A=Root.create({minLength:40,maxLength:80,width:3}),B=Root.create({radius:75,minLength:30,maxLength:60,width:2.25})
+  close(A.minLength,B.minLength);close(A.maxLength,B.maxLength);close(A.width,B.width);close(A.bridgeGap,B.bridgeGap)
+  assert.ok(Root.create({radius:75}).maxLength>Root.maxLength)
   assert.ok(Root.create({width:4}).bridgeGap>Root.bridgeGap)
   let seed=31
   const board=A.toss(180,()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296))
@@ -205,11 +205,11 @@ test('盤面設定 • 直線、1周、3周と寸法の両端で全交点、ピ�
   let seed=157
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   for(const turns of [0,.01,1,1.87,3])for(const radius of [70,110])
-    for(const length of [20,100])for(const width of [.6,4]){
-      const M=Root.create({turns,radius,length,width})
+    for(const [minLength,maxLength] of [[20,20],[100,100],[20,100]])for(const width of [.6,4]){
+      const M=Root.create({turns,radius,minLength,maxLength,width})
       assert.ok(Root.valid(M.settings))
       close(M.pitch*Math.log(M.rim/M.hub),2*Math.PI*turns)
-      close(M.length,length/radius);close(M.width,width/radius)
+      close(M.minLength,minLength/radius);close(M.maxLength,maxLength/radius);close(M.width,width/radius)
       for(let i=0;i<18;i++)for(const r of [.18,.35,.48,.78,.85]){
         const p=M.point(i,r)
         assert.equal(M.pick(p.x,p.y),i+1)
@@ -237,6 +237,43 @@ test('盤面設定 • 直線、1周、3周と寸法の両端で全交点、ピ�
       }
       measure(5,M) // Independent reverse walk for each combination.
     }
+})
+
+test('針の長さ • 1本ごとに独立に決め、同じ位置と向きでも長さに応じて橋が変わる',()=>{
+  const M=Root.create({turns:0,radius:80,minLength:20,maxLength:100})
+  const fractions=[0,.25,.5,.75,1-2**-32]
+  const values=fractions.flatMap(v=>[0,.5,.5,v])
+  for(const count of M.counts){
+    let i=0
+    const b=M.toss(count,()=>values[i++%values.length])
+    assert.equal(i,count*4)
+    for(const [j,n] of b.throws.entries()){
+      close(n.length*80,20+80*fractions[j%fractions.length])
+      assert.ok(n.length>=M.minLength&&n.length<=M.maxLength)
+      for(const name of ['theta','radius','angle'])assert.equal(n[name],b.throws[0][name])
+    }
+    assert.equal(M.candidate(b.throws[0]),null)
+    assert.ok(M.candidate(b.throws[4]).over.length>=1)
+    assert.deepEqual(M.settle(b.throws),b)
+    for(const length of [NaN,undefined,M.minLength-.01,M.maxLength+.01])
+      assert.throws(()=>M.contacts({...b.throws[0],length}),RangeError)
+  }
+  let k=0
+  assert.throws(()=>M.toss(90,()=>++k===4?NaN:.5),RangeError)
+  const stats=measure(500)
+  assert.ok(Math.abs(stats.meanLength-72)<.25)
+  assert.ok(stats.lengthBins.every(n=>Math.abs(n/90000-.25)<.01))
+})
+
+test('針の長さ • 上下限が等しい場合は長さ用の乱数を使わず11版の経路を再現',()=>{
+  const M=Root.create({minLength:72,maxLength:72})
+  let seed=781,draws=0
+  const b=M.toss(180,()=>{draws++;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296})
+  assert.equal(draws,540)
+  assert.ok(b.throws.every(n=>n.length===.72))
+  const plan=M.follow(b,11)
+  assert.deepEqual(plan.path.map(p=>p.rail+1),[11,11,4,4,8,8,9,9])
+  assert.equal(plan.skipped,9)
 })
 
 test('針 • 配布用HTMLに外部依存、検証用乱数、口座処理を含めない',()=>{
@@ -304,31 +341,37 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       const before=el('board').toDataURL()
       click('tune');fit()
       check(!el('settings').hidden&&el('game').hidden,'settings open')
-      check(+el('turns').value===1&&+el('radius').value===100&&+el('length').value===72&&+el('width').value===2.2,'defaults')
+      check(+el('turns').value===1&&+el('radius').value===100&&+el('minLength').value===48&&+el('maxLength').value===96&&+el('width').value===2.2,'defaults')
       const screen=el('board').getBoundingClientRect().width
-      for(const id of ['turns','radius','length','width']){
+      for(const id of ['turns','radius','minLength','maxLength','width']){
         const a=el(id),b=el(id+'Value')
         check(a.getBoundingClientRect().width>=65&&b.getBoundingClientRect().width>=44,'visible '+id)
         const pixels=el('board').toDataURL()
-        edit(id,a.max)
+        edit(id,id==='minLength'?a.min:a.max)
         check(+a.value===+b.value&&pixels!==el('board').toDataURL(),'preview '+id)
       }
       check(Math.abs(el('board').getBoundingClientRect().width/screen-1.1)<.002,'displays radius')
       check(el('degrees').textContent.includes('1080°'),'3 turns')
+      edit('maxLengthValue',40);edit('minLength',54)
+      check(+el('maxLength').value===54&&el('proportion').textContent.includes('固定'),'fixed upward')
+      edit('maxLength',30)
+      check(+el('minLengthValue').value===30,'fixed downward')
+      edit('maxLengthValue',88)
+      check(+el('maxLength').value===88&&el('proportion').textContent.includes('ランダム'),'range again')
       edit('radiusValue',70);edit('turnsValue',.75)
       check(+el('radius').value===70&&+el('turns').value===.75,'typed')
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))
       check(el('inlet').textContent==='–'&&!draws.length&&!writes.length,'no selection or toss')
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
       check(el('settings').hidden&&before===el('board').toDataURL()&&!writes.length,'cancel preview')
-      click('tune');edit('turns',3);edit('radius',70);edit('length',100);edit('width',4)
+      click('tune');edit('turns',3);edit('radius',70);edit('minLength',100);edit('width',4)
       click('apply');fit()
-      check(writes.length===1&&stored===JSON.stringify({turns:3,radius:70,length:100,width:4}),'settings only')
+      check(writes.length===1&&stored===JSON.stringify({turns:3,radius:70,minLength:100,maxLength:100,width:4}),'settings only')
       check(Math.abs(el('board').getBoundingClientRect().width/rect.width-.7)<.002,'applied radius')
       click('tune');click('reset');click('cancel');click('tune')
       check(+el('turns').value===3,'cancel reset')
-      el('lengthValue').focus();edit('lengthValue',0);el('lengthValue').blur()
-      check(+el('lengthValue').value===20,'typed clamp')
+      el('minLengthValue').focus();edit('minLengthValue',0);el('minLengthValue').blur()
+      check(+el('minLengthValue').value===20,'typed clamp')
       click('reset');click('apply')
       check(stored===JSON.stringify(NeedleDrop.defaults)&&!draws.length,'reset')
       function point(x,y){
@@ -350,7 +393,7 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       entries[10].click()
       check(!draws.length&&el('inlet').textContent==='11','select')
       click('action')
-      check(mode()==='fall'&&draws.length===1&&draws[0].length===540,'toss')
+      check(mode()==='fall'&&draws.length===1&&draws[0].length===720,'toss')
       point(0,-.9);entries[0].click();el('counts').children[2].click()
       check(el('inlet').textContent==='11'&&el('counts').children[1].disabled,'lock')
       tick(14);click('action')
@@ -361,8 +404,8 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       check(+n>0&&+n<180&&el('landed').textContent===n&&queue.size===0,'pause')
       click('action');tick(26)
       check(mode()==='trace'&&el('outlet').textContent==='–','trace')
-      tick(14)
-      check(el('guide').textContent.includes('11番→4番')&&el('guide').textContent.includes('6本越え'),'jump')
+      tick(23)
+      check(el('guide').textContent.includes('11番→2番')&&el('guide').textContent.includes('8本越え'),'jump')
       fit()
       click('help')
       check(el('rules').open&&queue.size===0,'help')
@@ -372,7 +415,7 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       const plan=NeedleDrop.follow(board,11)
       const result=el('board').getAttribute('aria-label')
       check(mode()==='done'&&Number(el('outlet').textContent)===plan.exit,'result')
-      check(plan.exit===9&&plan.jumps===2&&result.includes('出口9番')&&el('guide').textContent.includes('計9本越え'),'fixed route')
+      check(plan.exit===7&&plan.jumps===2&&result.includes('出口7番')&&el('guide').textContent.includes('計12本越え'),'fixed route')
       const initial=el('board').toDataURL()
       check(el('linked').textContent===String(board.bridges.length)&&el('landed').textContent==='180','counts')
       check(document.querySelectorAll('.won').length===1&&document.querySelector('.won').textContent===String(plan.exit),'highlight')
@@ -388,18 +431,18 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
       click('action');click('action')
       check(el('chooser').open&&keys[0].getBoundingClientRect().width>=44,'chooser')
       keys[17].click();el('counts').children[0].click();click('action');click('secondary')
-      check(mode()==='done'&&draws[1].length===270&&el('inlet').textContent==='18','new draw')
+      check(mode()==='done'&&draws[1].length===360&&el('inlet').textContent==='18','new draw')
       el('counts').children[2].click();click('action');click('secondary')
-      check(mode()==='done'&&draws.length===3&&draws[2].length===810&&queue.size===0,'large draw')
+      check(mode()==='done'&&draws.length===3&&draws[2].length===1080&&queue.size===0,'large draw')
       fit()
       deny=true
-      click('tune');edit('turns',3);edit('radius',70);edit('length',100);edit('width',4);click('apply')
+      click('tune');edit('turns',3);edit('radius',70);edit('minLength',100);edit('width',4);click('apply')
       check(mode()==='select'&&el('inlet').textContent==='18'&&draws.length===3,'edit after draw')
       click('action');click('secondary')
-      const max=NeedleDrop.create({turns:3,radius:70,length:100,width:4})
+      const max=NeedleDrop.create({turns:3,radius:70,minLength:100,maxLength:100,width:4})
       let j=0
       const tuned=max.toss(270,()=>draws[3][j++]/4294967296)
-      check(mode()==='done'&&+el('outlet').textContent===max.follow(tuned,18).exit&&
+      check(draws[3].length===810&&mode()==='done'&&+el('outlet').textContent===max.follow(tuned,18).exit&&
         +el('linked').textContent===tuned.bridges.length,'tuned draw')
       click('tune');check(+el('turns').value===3&&writes.length===2,'unavailable storage')
       document.title='NEEDLE PASS'
@@ -412,10 +455,10 @@ test('NEEDLE DROP • Chromeで選択、投下、停止、経路、再生、別�
     assert.equal(title,'NEEDLE PASS',size+' '+title)
   }
   for(const [size,name,body] of [['1440,900','start',''],
-    ['1280,800','settings',"<script>click('tune');edit('turns',1.65);edit('length',86);edit('width',3)</script>"],
+    ['1280,800','settings',"<script>click('tune');edit('turns',1.65);edit('minLength',38);edit('maxLength',86);edit('width',3)</script>"],
     ['390,844','mobile',"<script>click('tune');edit('turns',2.25);edit('radius',94)</script>"],
     ['1280,800','trace',
-    "<script>el('entries').children[10].click();click('action');tick(54)</script>"],['390,844','done',
+    "<script>el('entries').children[10].click();click('action');tick(62)</script>"],['390,844','done',
     "<script>el('entries').children[10].click();click('action');click('secondary')</script>"]]){
     const file=join(capture,'needle-'+name+'.png')
     writeFileSync(page,fixture.replace('</body>',body+'</body>'))

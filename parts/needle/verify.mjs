@@ -17,11 +17,18 @@ export function measure(n=100000,E=globalThis.NeedleDrop){
   }
   const t0=performance.now()
   const {lines,tau}=E,expected=1/lines
+  let totalLength=0
+  const lengthBins=[0,0,0,0],span=E.maxLength-E.minLength
   let hits=0,bridges=0,moves=0,inward=0,straight=0,candidates=0,seam=0
   let jumping=0,multi=0,skipped=0,longest=0,jumpBridges=0
   const matrix=Array.from({length:lines},()=>Array(lines).fill(0))
   for(let trial=0;trial<n;trial++){
     const board=E.toss(180,uniform)
+    for(const {length} of board.throws){
+      if(!Number.isFinite(length)||length<E.minLength||length>E.maxLength)throw Error('length '+trial)
+      totalLength+=length*E.settings.radius
+      if(span)lengthBins[Math.min(3,Math.floor(4*(length-E.minLength)/span))]++
+    }
     hits+=Number(board.throws[0].theta>=tau-E.step)
     candidates+=board.candidates
     for(const b of board.bridges){
@@ -65,6 +72,7 @@ export function measure(n=100000,E=globalThis.NeedleDrop){
     if(mask!==(1<<lines)-1)throw Error('missing exit '+trial)
   }
   return {n,settings:E.settings,seed:2137,expected,hits,rate:hits/n,interval:wilson(hits,n),bridges:bridges/n,
+    meanLength:totalLength/n/180,lengthBins,
     candidateRate:candidates/n/180,seam,steps:moves/n/lines,inward,straight,
     jumping,multi,skipped,longest,jumpBridges,
     unchanged:matrix[0][0]/n,unchangedInterval:wilson(matrix[0][0],n),
@@ -74,5 +82,7 @@ if(import.meta.main){
   const {matrix,...stats}=measure()
   console.log(JSON.stringify(stats))
   if(process.argv.includes('--matrix'))console.table(matrix)
-  if(Math.abs(stats.rate-stats.expected)>.004||stats.msPerBoard>=5)process.exitCode=1
+  if(Math.abs(stats.rate-stats.expected)>.004||stats.msPerBoard>=5||
+    Math.abs(stats.meanLength-72)>=.05||stats.lengthBins.some(k=>Math.abs(k/(stats.n*180)-.25)>=.001))
+    process.exitCode=1
 }
