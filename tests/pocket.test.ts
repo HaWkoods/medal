@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
-import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -77,11 +77,13 @@ test('ポケット単体 • オフラインHTML、反射の変化、球、全�
   const capture=resolve('screenshots')
   mkdirSync(capture,{recursive:true})
   const run=(size:string,...args:string[])=>{
+    const profile=mkdtempSync(join(dir,'chrome-'))
     const r=spawnSync(chrome,['--headless','--disable-background-networking','--no-first-run',
-      '--user-data-dir='+dir+'/profile','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+      '--user-data-dir='+profile,'--use-angle=swiftshader','--enable-unsafe-swiftshader',
       '--window-size='+size,'--force-device-scale-factor=1',...args,file],
       {encoding:'utf8',maxBuffer:6e6,timeout:38000})
-    assert.equal(r.status,0,r.error?.message||r.stderr.slice(-1600))
+    if(r.error)throw r.error
+    assert.equal(r.status,0,r.stderr.slice(-1600))
     return r.stdout
   }
   // Tick exactly one requested frame per step so the canvas readback happens
@@ -143,7 +145,10 @@ test('ポケット単体 • オフラインHTML、反射の変化、球、全�
   writeFileSync(page,bundle())
   for(const size of ['1320,800','390,844']){
     const target=join(capture,'pocket-'+size.split(',')[0]+'.png')
-    run(size,'--screenshot='+target,'--virtual-time-budget=1300')
-    assert.ok(readFileSync(target).length>12000)
+    // Let the compositor and embedded typeface finish on a real clock. A
+    // virtual time limit can stall while the GPU process is loading.
+    rmSync(target,{force:true})
+    run(size,'--screenshot='+target,'--timeout=12000','--run-all-compositor-stages-before-draw')
+    assert.ok(existsSync(target)&&readFileSync(target).length>12000,'Missing screenshot at '+size)
   }
 })
