@@ -10,6 +10,7 @@
   const modes=Array.from(document.querySelectorAll('[data-count]'))
   const pointers=new Map()
   let render,raf=0,previous=0,settle=0,moving=false
+  let lag=0,low=false
   function message(text=''){
     $('error').textContent=text
     $('error').hidden=!text
@@ -39,8 +40,16 @@
       const dt=previous?Math.min(.075,(t-previous)*.001):0
       state.spin=(state.spin+dt*.37)%(Math.PI*2)
     }
-    previous=t
-    render(state,moving||state.turn)
+    // Ignore first paints and long gaps between individual adjustments.
+    // An idle frame always returns to the full mesh and resolution.
+    const active=moving||state.turn
+    const dt=t-previous
+    if(previous&&active&&dt>0&&dt<500){
+      lag=clamp(lag+(dt>39?1:-1),0,5)
+      if(lag>=5)low=true
+    }else lag=0
+    previous=active?t:0
+    render(state,active,low)
     if(state.turn)request()
   }
   function sync(){

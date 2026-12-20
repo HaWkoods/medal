@@ -18,7 +18,7 @@ globalThis.PocketStudio=(()=>{
     for(let i=0;i<=48;i++)for(const r of [spec.outer,spec.inner])for(const z of [-30,26]){
       const a=arc*(i/24-1), x=r*sin(a),y=r*cos(a)-cy
       const dot=j=>x*eye[j]+y*eye[j+1]+z*eye[j+2]
-      distance=max(distance,dot(6)+f*max(abs(dot(0))/(aspect*.9),abs(dot(3))/.87))
+      distance=max(distance,dot(6)+f*max(abs(dot(0))/(aspect*.9),abs(dot(3))/.82))
     }
     return {eye,light,target:[0,cy,0],view:[f*zoom/aspect,f*zoom,distance],
       extent:[count===24?438:count===3?211:149,arc,count===24?1:0]}
@@ -63,6 +63,7 @@ precision highp sampler2DShadow;
 uniform sampler2DShadow shade;
 uniform vec3 ball;
 uniform vec3 screen;
+uniform bool compact;
 in vec3 p;
 in vec3 n;
 in vec3 albedo;
@@ -73,17 +74,18 @@ out vec4 result;
 float visibility(vec3 N){
   vec3 q=transpose(light)*(p+N*.48-target);
   vec3 uv=vec3(q.xy,-q.z-.52)*(.5/extent.x)+.5;
-  if(max(abs(uv.x-.5),abs(uv.y-.5))>.496)return 1.;
+  if(uv.z>=1.||uv.z<=0.||max(abs(uv.x-.5),abs(uv.y-.5))>.496)return 1.;
   // A fixed disk of comparison taps. No per-frame noise.
   float radius=(mat==4?3.6:1.45)*(.5/extent.x);
   float sum=0.;
+  int taps=compact?5:12;
   vec2 v=vec2(1.,0.);
   mat2 stepAngle=mat2(-.737369,.67549,-.67549,-.737369);
-  for(int i=0;i<12;i++){
-    sum+=texture(shade,uv+vec3(v*radius*sqrt((float(i)+.5)/12.),0.));
+  for(int i=0;i<taps;i++){
+    sum+=texture(shade,uv+vec3(v*radius*sqrt((float(i)+.5)/float(taps)),0.));
     v=stepAngle*v;
   }
-  return sum/12.;
+  return sum/float(taps);
 }
 float bar(vec3 ray,mat3 axes,vec2 halfSize,float rough){
   vec3 q=transpose(axes)*ray;
@@ -126,7 +128,7 @@ vec3 floorColor(){
   float d=length(p.xy-hit);
   float pool=exp(-dot(uv*vec2(.9,1.52),uv*vec2(.9,1.52))*1.7);
   vec3 rgb=vec3(.032,.047,.082)+vec3(.086,.136,.19)*pool+vec3(.023,.043,.06)*(.5+uv.y);
-  float vis=visibility(vec3(0.,0.,1.));
+  float vis=d>95.?1.:visibility(vec3(0.,0.,1.));
   vec3 bleed=mix(vec3(1.,.18,.22),vec3(.07,.52,1.),smoothstep(-.27,-.046,a));
   bleed=mix(bleed,vec3(1.,.62,.16),smoothstep(.05,.275,a));
   rgb+=.056*bleed*exp(-d*.048)*(1.-extent.z);
@@ -215,18 +217,28 @@ void main(){
       gl.attachShader(id,shader(gl.FRAGMENT_SHADER,f))
       gl.linkProgram(id)
       if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id))
-      const resources=['target','extent','light','view','eye','ball','screen']
+      const resources=['target','extent','light','view','eye','ball','screen','compact']
       return {id,...Object.fromEntries(resources.map(name=>[name,gl.getUniformLocation(id,name)]))}
     }
     const shadow=program(depthVertex,depthFragment),main=program(vertex,fragment)
-    const vao=gl.createVertexArray()
-    gl.bindVertexArray(vao)
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
-    ;[3,3,3,1,1].forEach((size,i)=>{
-      gl.enableVertexAttribArray(i)
-      gl.vertexAttribPointer(i,size,gl.FLOAT,false,44,[0,12,24,36,40][i])
-    })
+    // Cache at most two meshes for each layout. The gauge is a separate
+    // index range, so toggling it does not rebuild any geometry.
+    const cache=new Map()
+    function upload(count,compact){
+      const data=PrismPocket.build(count,true,compact)
+      const vao=gl.createVertexArray()
+      gl.bindVertexArray(vao)
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+      gl.bufferData(gl.ARRAY_BUFFER,data.vertices,gl.STATIC_DRAW)
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.indices,gl.STATIC_DRAW)
+      const sizes=[3,3,3,1,1]
+      sizes.forEach((size,i)=>{
+        gl.enableVertexAttribArray(i)
+        gl.vertexAttribPointer(i,size,gl.FLOAT,false,44,[0,12,24,36,40][i])
+      })
+      return {vao,ball:data.ball,part:data.part,solid:data.solid}
+    }
     const size=min(1536,gl.getParameter(gl.MAX_TEXTURE_SIZE))
     const map=gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D,map)
@@ -243,23 +255,26 @@ void main(){
     gl.readBuffer(gl.NONE)
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('影の描画を初期化できません')
     gl.enable(gl.DEPTH_TEST)
-    let mesh,previous,oldAngle
+    let mesh,oldBall,oldAngle
     function use(mat,params){
       gl.useProgram(mat.id)
       for(const key of ['target','view','extent'])gl.uniform3fv(mat[key],params[key])
       for(const key of ['eye','light'])gl.uniformMatrix3fv(mat[key],false,params[key])
     }
-    return function draw(state,moving){
+    return function draw(state,moving,low=false){
       if(gl.isContextLost())return
-      const key=state.count+':'+state.ball
-      if(previous!==key){
-        mesh=PrismPocket.build(state.count,state.ball)
-        gl.bufferData(gl.ARRAY_BUFFER,mesh.vertices,gl.STATIC_DRAW)
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW)
-        previous=key
+      const compact=moving&&low
+      const key=state.count+':'+compact
+      if(!cache.has(key))cache.set(key,upload(state.count,compact))
+      if(mesh!==cache.get(key)||oldBall!==state.ball){
+        mesh=cache.get(key)
+        gl.bindVertexArray(mesh.vao)
+        oldBall=state.ball
         oldAngle=undefined
       }
-      const scale=min(2,max(devicePixelRatio,1.28),Math.sqrt((moving?980000:2500000)/
+      const solid=state.ball?mesh.solid:mesh.part
+      const pixels=compact?360000:moving?980000:2500000
+      const scale=min(2,max(devicePixelRatio,1.28),Math.sqrt(pixels/
         max(1,canvas.clientWidth*canvas.clientHeight)))
       const w=max(1,Math.round(canvas.clientWidth*scale)),h=max(1,Math.round(canvas.clientHeight*scale))
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
@@ -269,7 +284,7 @@ void main(){
         gl.viewport(0,0,size,size)
         gl.clear(gl.DEPTH_BUFFER_BIT)
         use(shadow,params)
-        gl.drawElements(gl.TRIANGLES,mesh.solid,gl.UNSIGNED_INT,0)
+        gl.drawElements(gl.TRIANGLES,solid,gl.UNSIGNED_INT,0)
         oldAngle=state.angle-state.spin
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)
@@ -278,7 +293,9 @@ void main(){
       use(main,params)
       gl.uniform3fv(main.ball,state.ball?mesh.ball:[0,0,-100])
       gl.uniform3f(main.screen,w,h,state.spin)
-      gl.drawElements(gl.TRIANGLES,mesh.indices.length,gl.UNSIGNED_INT,0)
+      gl.uniform1i(main.compact,compact?1:0)
+      gl.drawElements(gl.TRIANGLES,solid,gl.UNSIGNED_INT,0)
+      gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_INT,mesh.solid*4)
     }
   }
   return Object.freeze({mount,frame,vertex,fragment,depthVertex,depthFragment})

@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 const source=name=>readFileSync(new URL(name,import.meta.url),'utf8')
 export function bundle(){
   return source('index.html')
-    .replace('<link rel="stylesheet" href="studio.css">',()=>'<style>\n'+source('studio.css')+'\n</style>')
+    .replace(/<link rel="stylesheet" href="([a-z]+\.css)">/g,(_,name)=>'<style>\n'+source(name)+'\n</style>')
     .replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,name)=>'<script>\n'+source(name)+'\n</script>')
 }
 if(import.meta.main){

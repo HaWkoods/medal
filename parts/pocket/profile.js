@@ -31,7 +31,7 @@ globalThis.PrismPocket = (()=>{
   }
   // A closed series of sections, from the inside of the bore to the outside
   // of the casing. Each row advances clockwise around the local aperture.
-  function tile(steps) {
+  function tile(steps,compact) {
     const rows=[]
     function outline(front,rear,angle) {
       const result=[]
@@ -55,12 +55,12 @@ globalThis.PrismPocket = (()=>{
     for(const [z,r,w] of [[-6,31,.50],[-4,31,.56],[-3.4,31.16,.61],[-2.9,31.7,.43],
       [-2.1,31.7,.33],[-1.6,31.48,.52],[-1.2,31.14,.72],[-.6,31,.77],[0,31,.81]])
       rows.push(directions.map(([x,y],i)=>[x*r,y*r,join[i]+z,w]))
-    const bevel=steps>=24?14:6
+    const bevel=compact?4:steps>=24?14:6
     for(let i=1;i<=bevel;i++){
       const a=i*Math.PI/(2*bevel),r=throat+round*(1-cos(a))
       rows.push(bore((x,y)=>[x*r,y*r,height(x*r,y*r)-round*(1-sin(a)),.81+.19*sin(a)]))
     }
-    const crown=steps>=24?14:8
+    const crown=compact?5:steps>=24?14:8
     for(let i=1;i<=crown;i++){
       rows.push(top.map(([x,y],j)=>{
         const t=i/crown, r=throat+round
@@ -84,13 +84,18 @@ globalThis.PrismPocket = (()=>{
         [x,y,mix(lip[i][2],-6.8,t),w]))
     for(const [inset,z,w] of [[1.1,-7.95,.66],[2.1,-8.3,.55]])
       rows.push(outline(outer-inset,inner+inset,half-.001-inset/orbit).map(([x,y])=>[x,y,z,w]))
+    if(compact){
+      // Keep the groove, lip and front return as actual geometry in motion.
+      const skip=[1,3,6,8,10,12,rows.length-2,rows.length-5,rows.length-9]
+      return rows.filter((_,i)=>!skip.includes(i))
+    }
     return rows
   }
 
-  function build(count=3,withBall=false) {
+  function build(count=3,withBall=false,compact=false) {
     if(![1,3,24].includes(count))throw RangeError('sector count')
-    const steps=count===24?14:48
-    const rows=tile(steps)
+    const steps=compact?(count===24?8:20):(count===24?14:48)
+    const rows=tile(steps,compact)
     const vertices=[],indices=[]
     const vertex=(p,n,c,m,w=1)=>{
       vertices.push(...p,...n,...c,m,w)
@@ -214,16 +219,18 @@ globalThis.PrismPocket = (()=>{
       if(d>=0)z=max(z,h+sqrt(d))
     }
     const ball=[0,y,z+.06]
+    const part=indices.length
     if(withBall){
-      const section=Array.from({length:41},(_,i)=>[rad*sin(Math.PI*i/40),rad*cos(Math.PI*i/40)])
-      revolve(section,3,rgb(0xff3315),72,p=>[p[0],p[1]+y,p[2]+ball[2]])
+      const n=compact?20:40
+      const section=Array.from({length:n+1},(_,i)=>[rad*sin(Math.PI*i/n),rad*cos(Math.PI*i/n)])
+      revolve(section,3,rgb(0xff3315),compact?36:72,p=>[p[0],p[1]+y,p[2]+ball[2]])
     }
     const solid=indices.length
     const start=vertices.length/11
     for(const [x,y] of [[-6000,-6000],[6000,-6000],[6000,6000],[-6000,6000]])
       vertex([x,y,base],[0,0,1],[1,1,1],4)
     connect(start,start+1,start+2,start+3)
-    return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices),solid,ball}
+    return {vertices:new Float32Array(vertices),indices:new Uint32Array(indices),part,solid,ball}
   }
   return Object.freeze({build,height,spec})
 })()

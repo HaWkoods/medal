@@ -25,8 +25,9 @@ test('ポケット単体 • 開口、低い入口、仕切りと縁の厚み',(
 })
 
 test('ポケット単体 • 3通りの組み方で筒を塞がず、表示を切り替えても寸法を保つ',()=>{
-  for(const count of [1,3,24]){
-    const {vertices:v,indices,ball,solid}=part.build(count,true)
+  for(const count of [1,3,24])for(const compact of [false,true]){
+    const {vertices:v,indices,ball,solid,part:body}=part.build(count,true,compact)
+    assert.ok(body>0 && body<solid)
     assert.equal(v.length%11,0)
     assert.equal(solid,indices.length-6)
     assert.equal(solid%3,0)
@@ -47,7 +48,7 @@ test('ポケット単体 • 3通りの組み方で筒を塞がず、表示を�
     }
     assert.equal(holes.size,count)
     assert.ok(clear>=23&&clear<23.1)
-    console.log('pocket',count,'triangles with gauge',solid/3,'nearest vertex (mm)',clear)
+    console.log('pocket',count,compact?'compact':'fine','triangles with gauge',solid/3,'nearest vertex (mm)',clear)
   }
 })
 
@@ -110,22 +111,25 @@ test('ポケット単体 • オフラインHTML、反射の変化、球、全�
       const first=read(100)
       el('angle').value='62'
       el('angle').dispatchEvent(new Event('input'))
-      const light=read(150)
+      const light=read(116)
       el('ball').click()
-      const gauge=read(200)
+      const gauge=read(132)
       document.querySelector('[data-count="24"]').click()
-      const ring=read(250)
+      const ring=read(148)
       el('turn').click()
-      tick(300)
-      const spin=read(370)
+      tick(164)
+      const spin=read(234)
       el('turn').click()
       document.querySelector('[data-count="1"]').click()
-      const single=read(450)
+      const single=read(250)
       el('plus').click()
-      const zoom=read(500)
+      const zoom=read(266)
       document.querySelector('[data-count="3"]').click()
       el('reset').click()
-      const back=read(550)
+      const back=read(282)
+      el('turn').click()
+      for(let i=0;i<7;i++)tick(360+64*i)
+      if(canvas.width*canvas.height>362000||gl.getError()!==0)throw Error('detail')
       document.title='RESULT '+JSON.stringify([diff(first,light),diff(light,gauge),
         diff(gauge,ring),diff(spin,ring),diff(single,zoom),diff(first,back)])
     }catch(e){document.title='ERROR '+e}
