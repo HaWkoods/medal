@@ -31,7 +31,7 @@ globalThis.PrismPocket = (()=>{
   }
   // A closed series of sections, from the inside of the bore to the outside
   // of the casing. Each row advances clockwise around the local aperture.
-  function tile(steps,compact) {
+  function tile(steps,compact,height) {
     const rows=[]
     function outline(front,rear,angle) {
       const result=[]
@@ -92,10 +92,10 @@ globalThis.PrismPocket = (()=>{
     return rows
   }
 
-  function build(count=3,withBall=false,compact=false) {
+  function build(count=3,withBall=false,compact=false,profile=height) {
     if(![1,3,24].includes(count))throw RangeError('sector count')
     const steps=compact?(count===24?8:20):(count===24?14:48)
-    const rows=tile(steps,compact)
+    const rows=tile(steps,compact,profile)
     const vertices=[],indices=[]
     const vertex=(p,n,c,m,w=1)=>{
       vertices.push(...p,...n,...c,m,w)

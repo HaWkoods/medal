@@ -59,6 +59,7 @@
     $('action').classList.toggle('playing',playing)
     $('action').querySelector('span').textContent=
       ({ready:'1球発射',playing:'一時停止',paused:'再開',done:'次の球'})[status]
+    $('review').hidden=status!=='done'||M.result(state)<0
     $('replay').disabled=!shot
     $('seek').disabled=!shot
     $('rate').value=state.rate
@@ -160,6 +161,7 @@
     request(true)
   }
   $('action').onclick=action
+  $('review').onclick=()=>{audio.quiet();M.review(state);refresh()}
   $('replay').onclick=()=>{audio.quiet();M.replay(state);refresh()}
   $('sound').onclick=()=>{
     try{$('sound').setAttribute('aria-pressed',String(audio.toggle()))}

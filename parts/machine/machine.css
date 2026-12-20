@@ -12,6 +12,9 @@ body[data-state=paused] .status i{background:#ffce65;box-shadow:0 0 10px #ffad40
 .values{font:600 29px/1 system-ui,sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:9px}
 .values small{font-size:13px;letter-spacing:.02em;color:#bccee1}
 body[data-mode=follow] .reading{padding:10px 14px;background:#0b1729de;border-radius:12px;border:1px solid #dff7ff26}
+#review{pointer-events:auto;margin-top:8px;min-height:38px;font-size:13px;color:var(--aqua);background:#112b40f5;border-color:#68deff75;box-shadow:0 3px 16px #050e1f66}
+#review:hover{background:#18506a;color:white}
+#review:not([hidden])+.values{display:none}
 footer{padding:0 18px max(env(safe-area-inset-bottom),12px);grid-template-columns:minmax(0,1fr)}
 .transport{width:min(950px,100%);border:1px solid var(--line);background:#101b2b;box-shadow:0 8px 26px #0003,inset 0 1px #e9f6ff08;border-radius:18px;padding:0 15px 14px}
 .controls,.routes,.speed,.timeline,.rate{display:flex;align-items:center}
@@ -79,6 +82,7 @@ input{--value:0%}
   header{height:44px}
   .header-actions span,#hint,.values{display:none}
   .reading{bottom:12px;left:15px}
+  #review{min-height:29px;margin-top:5px;font-size:12px}
   .mode{left:10px;transform:none;flex-direction:column;top:10px}
   .mode button{min-height:29px;min-width:56px}
   .zoom{bottom:10px}

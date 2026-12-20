@@ -16,7 +16,9 @@ globalThis.PrismDeck=(()=>{
   const rgb=c=>[(c>>16)/255,(c>>8&255)/255,(c&255)/255]
   const xy=(r,a)=>[r*sin(a),r*cos(a)]
   const origin=[0,0]
-  function build(compact=false,split=false){
+  function build(compact=false,split=false,fit={}){
+    // The standalone deck keeps the original gauge and display cartridge.
+    const surface=fit.lane??lane
     const N=compact?144:384
     // Keep the staging buffers typed. In particular, avoid expanding the
     // reference cartridge into an intermediate array of JS numbers.
@@ -112,9 +114,9 @@ globalThis.PrismDeck=(()=>{
     // The two inclined running surfaces have no raised ornamental geometry.
     for(const inner of [false,true]){
       const lo=inner?spec.innerEdge:spec.edge,hi=inner?spec.innerWall:spec.wall
-      const z=lane(lo,inner),top=lane(hi,inner)
+      const z=surface(lo,inner),top=surface(hi,inner)
       lathe(inner?ivory:track,0xffffff,[lo,lo+3,lo+8,hi-9,hi-3,hi].map((r,i)=>
-        [r,lane(r,inner),[.84,.94,1,1,.87,.7][i]]))
+        [r,surface(r,inner),[.84,.94,1,1,.87,.7][i]]))
       lathe(enamel,navy,[[lo,-13,.62],[lo,z-1],[lo,z]])
       lathe(metal,steel,[[hi,top],[hi,-10],[hi-4,-13],[lo,-13]])
     }
@@ -122,6 +124,12 @@ globalThis.PrismDeck=(()=>{
     lathe(liner,0x6b96ad,[[210,lane(210,true),.55],[210,16,.86],[210,24.5]])
     lathe(metal,steel,[[210,24],[210.3,26],[212,28],[215,28.6],[217,28.6]])
     lathe(enamel,navy,[[217,28.6],[240,28.6],[243,27],[244.7,23],[244.7,-13]])
+    if(fit.guard){
+      // Fixed return rail. The face points towards the outside of the deck.
+      const h=fit.guard
+      lathe(liner,0x86c3df,[[240,28.6],[240,h],[241,h+1.2],[243.7,h+1.2],[244.7,h],[244.7,23]])
+      lathe(metal,steel,[[241,h+1.23],[243.7,h+1.23]])
+    }
     lathe(metal,gold,[[218,28.7],[219,29],[221,29],[222,28.7]])
     lathe(lens,0x6eeeff,[[236,28.72],[239,28.72]])
     lathe(metal,steel,[[244.7,-13],[210,-13]])
@@ -187,9 +195,9 @@ globalThis.PrismDeck=(()=>{
       if(k%4===2)screw(xy(445,a+PI/spec.lamps),48.12,2.75)
     }
     end('rail')
-    // Use the exact same outer geometry as part 01, without its display floor.
+    // Reuse the moulding from part 01 with the specified crown profile.
     if(globalThis.PrismPocket){
-      const pocket=PrismPocket.build(24,false,compact)
+      const pocket=PrismPocket.build(24,false,compact,fit.pocketHeight)
       const offset=cursor/11
       const body=pocket.vertices.subarray(0,-4*11)
       if(cursor+body.length>v.length)v=grow(v,cursor+body.length)

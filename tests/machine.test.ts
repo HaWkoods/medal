@@ -12,19 +12,27 @@ import '../parts/machine/solver.js'
 import '../parts/machine/lacquer.js'
 import '../parts/machine/assembly.js'
 import {bundle} from '../parts/machine/bundle.mjs'
+import {inspect} from '../parts/machine/verify.mjs'
 
 const M=globalThis.PrismMachine,R=globalThis.PrismRoll,kit=M.create()
 const close=(x:number,y:number,eps=1e-6)=>assert.ok(Math.abs(x-y)<eps,x+' vs '+y)
 const tau=2*Math.PI
 
-test('単体抽選機 • 部品01の成形面と開口を使い、2つの回転体を台から独立させる',()=>{
+test('単体抽選機 • 入口の低い仕切りと高い背面を使い、2つの回転体を台から独立させる',()=>{
   const skin=kit.surface()
   assert.ok(skin.triangles>4000)
   assert.equal(skin.nearest(0,305,0,23),null)
   const near=skin.nearest(0,345,24,23)
   assert.ok(near&&near.z>22&&near.z<23)
   const a=Math.PI/24
-  assert.ok(skin.nearest(342*Math.sin(a),342*Math.cos(a),49,23))
+  const seam=(r:number,z:number)=>skin.nearest(r*Math.sin(a),r*Math.cos(a),z,23)
+  assert.ok(seam(342,26))
+  assert.equal(seam(342,27),null)
+  assert.ok(seam(279,42))
+  assert.equal(seam(279,44),null)
+  close(R.lane(351),6.27)
+  close(R.lane(156,true),0)
+  close(globalThis.PrismDeck.lane(351),2.09)
   for(const compact of [true,false]){
     const mesh=kit.model(compact)
     let end=0
@@ -69,8 +77,7 @@ test('単体抽選機 • 初速の両端と途中での接触、回転、入球
         }
       }
       if(!inside){
-        const index=a.frames.findIndex(f=>f.kind==='divider')
-        if(index>=0&&a.frames.slice(index).some(f=>Math.hypot(f.x,f.y)>378))rebounds++
+        if(inspect(a).back)rebounds++
       }
     }
     if(!inside)assert.ok(rebounds>0)
@@ -78,6 +85,62 @@ test('単体抽選機 • 初速の両端と途中での接触、回転、入球
   }
   assert.throws(()=>R.simulate(skin,{speed:NaN}),RangeError)
   assert.throws(()=>R.simulate(skin,{speed:1550},.25),RangeError)
+})
+
+test('単体抽選機 • 入口に沈んだ球が縁に当たり、仕切りを越えて隣の筒へ落ちる',()=>{
+  const s=M.initial(),skin=kit.surface()
+  M.launch(s,skin)
+  const shot=s.shot,trace=inspect(shot)
+  assert.ok(trace.escaped&&trace.adjacent)
+  const before=trace.visits.at(-2),after=trace.visits.at(-1)
+  assert.equal(before.id,18)
+  assert.equal(after.id,19)
+  assert.ok(before.impact>300&&before.low<12&&before.riseTo>35)
+  assert.ok(before.start<before.lowAt&&before.lowAt<after.start)
+  M.seek(s,before.lowAt)
+  assert.ok(M.current(s).z-23< -11)
+  assert.equal(M.result(s),-1)
+  M.seek(s,after.start)
+  assert.equal(M.result(s),-1)
+  M.seek(s,s.duration)
+  assert.equal(M.result(s),after.id)
+  // Rotate the same launch so the transfer crosses the 24/1 seam.
+  const rotated=R.simulate(skin,{...shot.input,azimuth:shot.input.azimuth+5*tau/24})
+  assert.equal(rotated.hole,0)
+  assert.ok(inspect(rotated).adjacent)
+  close(rotated.duration,shot.duration)
+  const back=R.simulate(skin,{speed:1250,phase:3*.231})
+  const divider=back.frames.findIndex(f=>f.kind==='divider')
+  assert.ok(divider>=0&&back.frames.slice(divider).some(f=>Math.hypot(f.x,f.y)>378))
+  assert.ok(!inspect(R.simulate(skin,{speed:1240})).escaped)
+})
+
+test('単体抽選機 • 縁のスロー再生では記録だけを読み、次の投球で元の表示に戻す',()=>{
+  for(const inside of [false,true]){
+    const s=M.initial()
+    M.route(s,inside)
+    M.camera(s,'overhead')
+    s.rate=.5
+    M.launch(s,kit.surface())
+    const original=s.shot
+    M.seek(s,s.duration)
+    const end=M.frame(s,1000,600)
+    M.review(s)
+    assert.equal(s.mode,'follow')
+    assert.equal(s.rate,.25)
+    assert.equal(s.status,'playing')
+    assert.ok(s.t>0&&s.t<inspect(original).visits[0].start)
+    assert.equal(s.shot,original)
+    assert.equal(M.result(s),-1)
+    M.seek(s,s.duration)
+    assert.equal(M.result(s),original.hole)
+    M.review(s)
+    M.seek(s,s.duration)
+    M.launch(s,kit.surface())
+    assert.equal(s.rate,.5)
+    assert.equal(s.mode,'overhead')
+    assert.deepEqual(M.frame(s,1000,600).phases,end.phases)
+  }
 })
 
 test('単体抽選機 • 追尾と速度変更は軌道に影響せず、再生・巻き戻し・次の球で位相が合う',()=>{
@@ -167,7 +230,11 @@ test('単体抽選機 • Chromeで外周・内周発射、停止、巻き戻し
       const drop=read(660)
       set('seek',el('seek').max)
       read(680)
-      check(el('status').textContent.includes('番に入球'),'outer')
+      check(el('status').textContent.includes('20 番に入球'),'outer')
+      check(!el('review').hidden,'close-up available')
+      click('review')
+      check(el('review').hidden&&el('rate').value==='0.25'&&document.body.dataset.mode==='follow','review')
+      check(Number(el('seek').value)>0&&document.body.dataset.state==='playing','review time')
       click('replay')
       check(el('elapsed').textContent==='0.00 s','replay')
       set('seek',1.5)

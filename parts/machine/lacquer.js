@@ -54,7 +54,7 @@ vec3 floorImage(vec3 R){
   float orbit=gold?.115:.305;
   float radius=gold?.0385:.0378;
   float rim=gold?.156:.351;
-  float z=.19*max(0.,length(P.xy)-(gold?.156:.340));
+  float z=.19*max(0.,length(P.xy)-(gold?.156:${f(PrismRoll.track(false).zero/1000)}));
   float t=clamp((P.z-z)/max(.08,-R.z),0.,.21);
   vec2 hit=P.xy+t*R.xy;
   float r=length(hit);

@@ -1,48 +1,95 @@
-// Compare two step sizes on the same inputs. This diagnostic is not bundled.
+// Observations only. Neither the solver nor the portable viewer imports this.
 import '../pocket/profile.js'
 import '../deck/deck.js'
+import '../deck/studio.js'
 import './contact.js'
 import './solver.js'
+import './lacquer.js'
+import './assembly.js'
 
-const count=Number(process.argv[2]??1200)
-if(!Number.isSafeInteger(count)||count<1)throw new RangeError('sample count')
-const skin=PrismContact.surface(PrismDeck.build(false,true))
-let seed=1213
-const uniform=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
-for(const inside of [false,true]){
-  const {low,high,motor,holes,orbit,throat}=PrismRoll.track(inside)
-  const histogram=Array(holes).fill(0),half=Array(holes).fill(0)
-  let complete=0,changed=0,returns=0,underOne=0,total=0,laps=0,minTime=Infinity,maxTime=0
-  const start=performance.now()
-  for(let j=0;j<count;j++){
-    const input={inside,speed:low+(high-low)*uniform(),phase:uniform()*Math.PI*2,azimuth:1.01}
-    const a=PrismRoll.simulate(skin,input),b=PrismRoll.simulate(skin,input,1/960)
-    if(a.hole<0||b.hole<0)continue
-    for(const shot of [a,b]){
-      const end=shot.frames.at(-1)
-      const theta=shot.hole*Math.PI*2/holes+input.phase+end.t*motor
-      const gap=Math.hypot(end.x-Math.sin(theta)*orbit,end.y-Math.cos(theta)*orbit)
-      if(gap>throat-23+.001||end.z> -30)throw Error('Invalid passage '+j)
+// An opening moves with the carrier. Follow one continuous visit until the
+// projection of the centre leaves the bore. Do not count hovering overhead.
+export function inspect(shot){
+  const {inside,phase,azimuth}=shot.input
+  const {holes,motor,orbit,throat}=PrismRoll.track(inside)
+  const tau=2*Math.PI,pitch=tau/holes,visits=[]
+  let visit=null,advance=0,theta=azimuth,contact=false,back=false
+  for(const f of shot.frames){
+    const angle=Math.atan2(f.x,f.y)
+    advance+=(angle-theta+3*Math.PI)%tau-Math.PI
+    theta=angle
+    const hit=f.kind==='divider'||f.kind==='lip'
+    if(hit)contact=true
+    const r=Math.hypot(f.x,f.y)
+    if(contact&&r>378)back=true
+    if(Math.abs(r-orbit)>=throat){visit=null;continue}
+    const base=phase+motor*f.t,i=Math.round((angle-base)/pitch)
+    const a=base+i*pitch,id=(i%holes+holes)%holes
+    const d=Math.hypot(f.x-orbit*Math.sin(a),f.y-orbit*Math.cos(a))
+    if(d>=throat){visit=null;continue}
+    if(!visit||visit.id!==id){
+      visit={id,start:f.t,low:f.z,lowAt:f.t,riseTo:f.z,impact:0}
+      visits.push(visit)
     }
-    complete++
-    if(a.hole!==b.hole)changed++
-    histogram[a.hole]++;half[b.hole]++
-    total+=a.duration
-    minTime=Math.min(minTime,a.duration)
-    maxTime=Math.max(maxTime,a.duration)
-    let advance=0,theta=input.azimuth,contact=false,back=false
-    for(const f of a.frames){
-      const angle=Math.atan2(f.x,f.y)
-      advance+=(angle-theta+Math.PI*3)%(Math.PI*2)-Math.PI
-      theta=angle
-      if(f.kind==='divider'||f.kind==='lip')contact=true
-      if(contact&&Math.hypot(f.x,f.y)>378)back=true
+    if(f.z<visit.low){
+      visit.low=visit.riseTo=f.z
+      visit.lowAt=f.t
     }
-    if(back)returns++
-    if(Math.abs(advance)<Math.PI*2)underOne++
-    laps+=Math.abs(advance)/(Math.PI*2)
+    if(hit&&f.z<=23)visit.impact=Math.max(visit.impact,f.impact)
+    visit.riseTo=Math.max(visit.riseTo,f.z)
   }
-  console.log({inside,count,complete,changed,minTime,maxTime,meanTime:total/complete,
-    meanLaps:laps/complete,underOne,returns,histogram,half,totalMs:performance.now()-start})
-  if(complete!==count)process.exitCode=1
+  const exits=visits.slice(0,-1),last=exits.at(-1)
+  const lifted=v=>v.low<=21&&v.impact>105&&v.riseTo>=26
+  const delta=last?Math.abs(last.id-shot.hole):0
+  const adjacent=(delta===1||delta===holes-1)&&lifted(last)
+  return {visits,back,adjacent,escaped:exits.some(lifted),laps:Math.abs(advance)/tau,
+    finish:shot.duration-visits[0].start}
 }
+
+function compare(count){
+  if(!Number.isSafeInteger(count)||count<1)throw new RangeError('sample count')
+  const skin=PrismMachine.create().surface()
+  let seed=1213
+  const uniform=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
+  for(const inside of [false,true]){
+    const {low,high,motor,holes,orbit,throat}=PrismRoll.track(inside)
+    const results=[1/480,1/960].map(dt=>({dt,exits:0,escaped:0,adjacent:0,returns:0,
+      minTime:Infinity,maxTime:0,meanTime:0,meanLaps:0,underOne:0,meanFinish:0,histogram:Array(holes).fill(0)}))
+    let complete=0,changed=0
+    const start=performance.now()
+    for(let j=0;j<count;j++){
+      const input={inside,speed:low+(high-low)*uniform(),phase:uniform()*Math.PI*2,azimuth:1.01}
+      const shots=results.map(r=>PrismRoll.simulate(skin,input,r.dt))
+      if(shots.some(s=>s.hole<0))continue
+      complete++
+      if(shots[0].hole!==shots[1].hole)changed++
+      shots.forEach((shot,index)=>{
+        const end=shot.frames.at(-1)
+        const theta=shot.hole*Math.PI*2/holes+input.phase+end.t*motor
+        const gap=Math.hypot(end.x-Math.sin(theta)*orbit,end.y-Math.cos(theta)*orbit)
+        if(gap>throat-23+.001||end.z> -30)throw Error('Invalid passage '+j)
+        const r=results[index],m=inspect(shot)
+        if(m.visits.at(-1).id!==shot.hole)throw Error('Opening does not match sensor '+j)
+        if(m.visits.length>1)r.exits++
+        if(m.escaped)r.escaped++
+        if(m.adjacent)r.adjacent++
+        if(m.back)r.returns++
+        if(m.laps<1)r.underOne++
+        r.histogram[shot.hole]++
+        r.minTime=Math.min(r.minTime,shot.duration)
+        r.maxTime=Math.max(r.maxTime,shot.duration)
+        r.meanTime+=shot.duration
+        r.meanLaps+=m.laps
+        r.meanFinish+=m.finish
+      })
+    }
+    for(const r of results){
+      r.meanTime/=complete
+      r.meanLaps/=complete
+      r.meanFinish/=complete
+    }
+    console.log(JSON.stringify({inside,count,complete,changed,results,totalMs:performance.now()-start}))
+    if(complete!==count)process.exitCode=1
+  }
+}
+if(import.meta.main)compare(Number(process.argv[2]??1200))
