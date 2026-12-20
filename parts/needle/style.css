@@ -246,3 +246,17 @@ li::marker{color:var(--sea);font-weight:bold}
   #counts button{width:44px}
   strong{font-size:22px}
 }
+/* Share the top row with the toolbar in short landscape viewports. */
+@media(max-height:419px) and (min-width:631px){
+  main{position:relative;padding-block:2px 9px}
+  header{position:absolute;z-index:3;right:12px;top:6px;margin:0}
+  .brand,.tossed,.stage{display:none}
+  .tools{gap:6px}
+  #help{padding-inline:8px}
+  .display{height:48px;padding-right:200px}
+  .msg{font-size:13px;letter-spacing:0}
+  .readings{gap:8px;font-size:12px}
+  .readings b{font-size:15px}
+  .readings span+span{border:0;padding-left:0}
+  .field{height:max(110px,calc(100svh - 214px))}
+}
