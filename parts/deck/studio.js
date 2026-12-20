@@ -13,7 +13,7 @@ globalThis.DeckStudio=(()=>{
     const light=axes(s.angle-s.spin,.87)
     const ball=PrismDeck.gauge(a)
     const rise=layers?82:0
-    const shifts={base:[0,0,0],bed:[0,0,rise],rail:[0,0,rise*(s.pockets?3.25:2.4)],
+    const shifts={base:[0,0,0],bed:[0,0,rise],rail:[0,0,rise*(s.pockets?3.25:2.4)+(s.railLift||0)],
       pockets:[0,0,rise*2.15],ball:[ball[0],ball[1],ball[2]+rise],floor:[0,0,0]}
     const target=lane?[368*sin(a),368*cos(a),16]:[0,0,layers?(s.pockets?120:84):-4]
     const f=3.55,aspect=w/h
@@ -60,7 +60,11 @@ globalThis.DeckStudio=(()=>{
   const common=`#version 300 es
 precision highp float;
 uniform mat3 eye,light;
-uniform float pan;
+uniform float pan,phase;
+vec3 rotary(vec3 v){
+  float c=cos(phase),s=sin(phase);
+  return vec3(mat2(c,-s,s,c)*v.xy,v.z);
+}
 uniform vec3 view,target,extent,shift;
 vec3 shadowCoord(vec3 p){
   vec3 v=transpose(light)*(p-vec3(0.,0.,75.));
@@ -69,7 +73,7 @@ vec3 shadowCoord(vec3 p){
 `
   const depthVertex=common+`
 layout(location=0) in vec3 position;
-void main(){ gl_Position=vec4(shadowCoord(position+shift),1.); }`
+void main(){ gl_Position=vec4(shadowCoord(rotary(position)+shift),1.); }`
   const depthFragment=`#version 300 es
 precision highp float;
 void main(){}`
@@ -83,17 +87,19 @@ out vec3 p,n,tone;
 flat out int mat;
 out float ao;
 void main(){
-  p=position+shift;
+  p=rotary(position)+shift;
   vec3 d=transpose(eye)*(p-target);
   float w=view.z-d.z;
   gl_Position=material==4.?vec4(sign(position.xy),.999999,1.):
       vec4(d.xy*view.xy+vec2(0.,pan*w),w-18.,w);
-  n=normal; tone=color; mat=int(material); ao=ambient;
+  n=rotary(normal); tone=color; mat=material==12.?0:int(material); ao=ambient;
 }`
   const fragment=common+`
 precision highp sampler2DShadow;
 uniform sampler2DShadow shade;
-uniform vec3 ball,screen;
+uniform vec3 ball,screen,mark;
+uniform float railLift,laneEdge;
+uniform bool gold;
 uniform bool compact;
 in vec3 p,n,tone;
 flat in int mat;
@@ -169,7 +175,7 @@ vec3 floorColor(){
 // Wavy inlays are printed underneath a smooth clear coat. Only the radial
 // height gradient changes the normal, so the ball never hits a painted line.
 vec3 flowing(float r,float a){
-  float t=(r-351.)/74.;
+  float t=(r-laneEdge)/(425.-laneEdge);
   float swell=sin(7.*a+1.1*t)+.31*sin(13.*a-3.*t);
   float u=t+.13*swell;
   vec3 base=mix(vec3(.018,.146,.51),vec3(.08,.76,.94),smoothstep(-.18,1.06,u));
@@ -185,7 +191,7 @@ vec3 flowing(float r,float a){
     thread+=line(t-off,.0052);
   }
   base=mix(base,vec3(.65,.96,1.),clamp(thread*.65*band,0.,1.));
-  float edge=line(r-356.,.83)+line(r-418.,.8);
+  float edge=line(r-laneEdge-5.,.83)+line(r-418.,.8);
   float ticks=line(r-414.,1.)*line(sin(96.*a),.24);
   return mix(base,vec3(1.,.826,.392),clamp(edge+.87*ticks,0.,1.));
 }
@@ -220,19 +226,21 @@ void main(){
   if(mat==6)albedo=flowing(r,a);
   if(mat==7)albedo=pearl(r,a);
   if(mat==10){
+    a-=phase;
     // The inner receiver plate gets small radial index marks.
     albedo=mix(tone,vec3(.35,.802,.955),.46+.37*cos(12.*a));
     albedo=mix(albedo,vec3(.84,.96,1.),.8*line(sin(3.*a+1.57),.023));
     albedo*=.83+.17*smoothstep(56.,70.,r);
   }
   float occ=ao;
-  if((mat==6||mat==0||mat==9)&&ball.z>0.){
+  if((mat==6||mat==0||mat==9||mat==7||mat==10)&&ball.z>-23.){
     // Near-field occlusion and the reflection of the gauge sphere.
     vec3 rel=ball-p;
     float d=dot(rel,R),q=length(rel-R*d);
     float blur=2.+max(.05*d,0.);
     float mask=(1.-smoothstep(23.-blur,23.+blur,q))*smoothstep(0.,14.,d);
-    env=mix(env,vec3(.8,.038,.017)*(.21+.49*q/23.),mask*.88);
+    vec3 paint=gold?vec3(.95,.47,.045):vec3(.8,.038,.017);
+    env=mix(env,paint*(.21+.49*q/23.),mask*.88);
     occ*=.18+.82*smoothstep(22.7,37.,length(rel));
   }
   float lit=.093+.347*up*up+1.38*diffuse+.18*back;
@@ -278,7 +286,7 @@ void main(){
         float u=dot(R.xy,p.xy);
         float reach=(sqrt(max(0.,u*u+(425.*425.-r*r)*xy2))-u)/xy2;
         vec3 hit=p+reach*R;
-        float hz=hit.z-shift.z;
+        float hz=hit.z-shift.z-railLift;
         float ha=atan(hit.x,hit.y);
         float b=exp(-abs(hz-44.)*.070);
         float f=smoothstep(14.,22.,hz)*(1.-smoothstep(45.,56.,hz));
@@ -286,7 +294,7 @@ void main(){
         env=mix(env,wall,.82*f)+diode(ha)*b*.76;
         // Under the wall, the printed surface picks up a narrow dark band.
         col*=.56+.44*smoothstep(0.,12.,425.-r);
-        col*=1.-extent.z*.25*exp(-abs(r-351.)*.21);
+        col*=1.-extent.z*.25*exp(-abs(r-laneEdge)*.21);
         env+=vec3(.014,.051,.105)*smoothstep(-.08,.61,dot(R.xy,p.xy/r));
       }
     }
@@ -301,9 +309,13 @@ void main(){
       col*=.095+.905*smoothstep(-1.,-.56,N.z);
     }
   }
+  if(mark.z>0.&&(mat==0||mat==2||mat==10)){
+    float d=abs(length(p.xy-mark.xy)-mark.z);
+    col+=vec3(.30,1.,.98)*smoothstep(-9.,1.,z)*(2.2*line(d,1.45)+.34*exp(-.18*d));
+  }
   result=vec4(sqrt(1.-exp(-max(col,vec3(0.)))),1.);
 }`
-  function mount(canvas){
+  function mount(canvas,assembly=null){
     const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,depth:true})
     if(!gl)throw Error('WebGL 2 を利用できません')
     const shader=(type,source)=>{
@@ -319,15 +331,17 @@ void main(){
       gl.attachShader(id,shader(gl.FRAGMENT_SHADER,f))
       gl.linkProgram(id)
       if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id))
-      const resources=['pan','shift','target','extent','light','view','eye','ball','screen','compact']
+      const resources=['pan','shift','target','extent','light','view','eye','ball','screen','compact',
+        'phase','mark','railLift','laneEdge','gold','axis','opening','rotorAngle']
       return {id,...Object.fromEntries(resources.map(name=>[name,gl.getUniformLocation(id,name)]))}
     }
     const shadow=program(depthVertex,depthFragment),main=program(vertex,fragment)
+    const sphere=assembly?program(vertex,assembly.ballShader):null
     // Two meshes total. All layouts, lighting states and removable parts
     // are drawn by selecting ranges and translating the same geometry.
     const cache=new Map()
     function upload(compact){
-      const data=PrismDeck.build(compact)
+      const data=assembly?assembly.model(compact):PrismDeck.build(compact)
       const vao=gl.createVertexArray()
       gl.bindVertexArray(vao)
       gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -359,7 +373,8 @@ void main(){
     gl.enable(gl.DEPTH_TEST)
 
     // Front pieces first allow early depth rejection on the receiver plate.
-    const order=['ball','rail','pockets','bed','base','floor']
+    const order=assembly?['ball','rail','pockets','rotor','hub','bed','base','floor']:
+      ['ball','rail','pockets','bed','base','floor']
     let previousShadow
     function use(mat,params){
       gl.useProgram(mat.id)
@@ -378,18 +393,20 @@ void main(){
         max(1,canvas.clientWidth*canvas.clientHeight)))
       const w=max(1,Math.round(canvas.clientWidth*scale)),h=max(1,Math.round(canvas.clientHeight*scale))
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-      const params=frame(state,w,h)
+      const params=assembly?assembly.frame(state,w,h):frame(state,w,h)
       const drawParts=mat=>{
         for(const name of order){
           const {start,count}=groups[name]
           if((name==='floor'&&mat===shadow)||state[name]===false||!count)continue
+          if(name==='ball'&&assembly&&(!params.visible||mat===main))continue
+          gl.uniform1f(mat.phase,params.phases?.[name]??0)
           gl.uniform3fv(mat.shift,params.shifts[name])
           gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,start*4)
         }
       }
       // Looking around, zooming, and changing the LED power do not move
       // any shadow caster relative to the key light.
-      const key=[compact,state.angle-state.spin,state.mode==='layers',
+      const key=assembly?compact+params.shadowKey:[compact,state.angle-state.spin,state.mode==='layers',
         state.pockets,state.ball&&state.azimuth].join('/')
       if(key!==previousShadow){
         gl.bindFramebuffer(gl.FRAMEBUFFER,fbo)
@@ -403,12 +420,28 @@ void main(){
       gl.bindFramebuffer(gl.FRAMEBUFFER,null)
       gl.viewport(0,0,w,h)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+      if(sphere&&params.visible){
+        use(sphere,params)
+        gl.uniform3fv(sphere.shift,params.ball)
+        gl.uniform3fv(sphere.ball,params.ball)
+        gl.uniform3fv(sphere.axis,params.axis)
+        gl.uniform3fv(sphere.opening,params.opening)
+        gl.uniform1i(sphere.gold,state.inside?1:0)
+        gl.uniform1f(sphere.rotorAngle,params.rotorAngle)
+        gl.drawElements(gl.TRIANGLES,groups.ball.count,gl.UNSIGNED_INT,groups.ball.start*4)
+      }
       use(main,params)
+      if(assembly){
+        gl.uniform3fv(main.mark,params.mark)
+        gl.uniform1i(main.gold,state.inside?1:0)
+      }
+      gl.uniform1f(main.railLift,state.railLift||0)
+      gl.uniform1f(main.laneEdge,assembly?.laneEdge??PrismDeck.spec.edge)
       gl.uniform3fv(main.ball,params.ball)
       gl.uniform3f(main.screen,w,h,state.spin)
       gl.uniform1i(main.compact,compact?1:0)
       drawParts(main)
     }
   }
-  return Object.freeze({mount,frame,views,initial,vertex,fragment,depthVertex,depthFragment})
+  return Object.freeze({mount,frame,views,initial,vertex,fragment,depthVertex,depthFragment,common,axes})
 })()

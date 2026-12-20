@@ -16,7 +16,9 @@ globalThis.PrismDeck=(()=>{
   const rgb=c=>[(c>>16)/255,(c>>8&255)/255,(c&255)/255]
   const xy=(r,a)=>[r*sin(a),r*cos(a)]
   const origin=[0,0]
-  function build(compact=false){
+  function build(compact=false,split=false,fit={}){
+    // The standalone deck keeps the original gauge and display cartridge.
+    const surface=fit.lane??lane,edge=fit.edge??spec.edge
     const N=compact?144:384
     // Keep the staging buffers typed. In particular, avoid expanding the
     // reference cartridge into an intermediate array of JS numbers.
@@ -90,7 +92,7 @@ globalThis.PrismDeck=(()=>{
       [268,-36,.8],[269,-47,.43],[341,-47,.43],[342,-36,.75],[346,-33],[359,-33],
       [373,-37,.7],[400,-37,.7],[418,-24],[424,-24]])
     lathe(metal,steel,[[246,-38,.6],[248,-32],[249,-31],[259,-31],[262,-32],[263,-35,.7]])
-    lathe(metal,steel,[[342,-36],[343,-32],[344,-31],[349,-31],[351,-32],[352,-34]])
+    lathe(metal,steel,[[edge-9,-36],[edge-8,-32],[edge-7,-31],[edge-2,-31],[edge,-32],[edge+1,-34]])
     lathe(enamel,black,[[270,-46],[340,-46]])
     lathe(metal,gold,[[272,-45],[274,-45]])
     lathe(metal,gold,[[335,-45],[337,-45]])
@@ -111,10 +113,10 @@ globalThis.PrismDeck=(()=>{
 
     // The two inclined running surfaces have no raised ornamental geometry.
     for(const inner of [false,true]){
-      const lo=inner?spec.innerEdge:spec.edge,hi=inner?spec.innerWall:spec.wall
-      const z=lane(lo,inner),top=lane(hi,inner)
+      const lo=inner?spec.innerEdge:edge,hi=inner?spec.innerWall:spec.wall
+      const z=surface(lo,inner),top=surface(hi,inner)
       lathe(inner?ivory:track,0xffffff,[lo,lo+3,lo+8,hi-9,hi-3,hi].map((r,i)=>
-        [r,lane(r,inner),[.84,.94,1,1,.87,.7][i]]))
+        [r,surface(r,inner),[.84,.94,1,1,.87,.7][i]]))
       lathe(enamel,navy,[[lo,-13,.62],[lo,z-1],[lo,z]])
       lathe(metal,steel,[[hi,top],[hi,-10],[hi-4,-13],[lo,-13]])
     }
@@ -122,6 +124,12 @@ globalThis.PrismDeck=(()=>{
     lathe(liner,0x6b96ad,[[210,lane(210,true),.55],[210,16,.86],[210,24.5]])
     lathe(metal,steel,[[210,24],[210.3,26],[212,28],[215,28.6],[217,28.6]])
     lathe(enamel,navy,[[217,28.6],[240,28.6],[243,27],[244.7,23],[244.7,-13]])
+    if(fit.guard){
+      // Fixed return rail. The face points towards the outside of the deck.
+      const h=fit.guard
+      lathe(liner,0x86c3df,[[240,28.6],[240,h],[241,h+1.2],[243.7,h+1.2],[244.7,h],[244.7,23]])
+      lathe(metal,steel,[[241,h+1.23],[243.7,h+1.23]])
+    }
     lathe(metal,gold,[[218,28.7],[219,29],[221,29],[222,28.7]])
     lathe(lens,0x6eeeff,[[236,28.72],[239,28.72]])
     lathe(metal,steel,[[244.7,-13],[210,-13]])
@@ -131,6 +139,7 @@ globalThis.PrismDeck=(()=>{
       else lathe(bulb,0xffd580,[[.01,30],[3.1,29.8],[4,28.7]],compact?8:16,pos)
     }
 
+    if(split)end('bed')
     // Six open receiver collars in the inner carrier. They are not scored
     // pockets. Radial sections meet the circular rim of each true aperture.
     const steps=compact?6:16
@@ -154,6 +163,7 @@ globalThis.PrismDeck=(()=>{
       lathe(metal,steel,[[36,-4,.58],[36,-2,.8],[36.6,-.6],[38.25,.3],[39.1,.13],[39.5,0]],n,center)
       screw(xy(122,a+PI/6),.12)
     }
+    if(split)end('rotor')
     // Raised centre cap, with a separate machined brass bezel.
     lathe(metal,gold,[[45,26],[48,26],[51,24],[55,20],[56,15],[56,-6]],N/2)
     lathe(enamel,navy,[[.01,33],[28,31.8],[40,29.8],[46,27.7],[47,25.4]],N/2)
@@ -166,7 +176,7 @@ globalThis.PrismDeck=(()=>{
     triangle(0x72faff,[[-1,-24],[-24,14],[-4,4]])
     triangle(0x499fff,[[1,-24],[1,4],[24,14]])
     triangle(0x956bff,[[-20,17],[0,7],[20,17]])
-    end('bed')
+    end(split?'hub':'bed')
 
     // Removable outer guard with recessed, individually lensed lamps.
     lathe(liner,0x82aec8,[[425,0,.6],[425,16,.64],[425,23,.86],[425,43]])
@@ -176,7 +186,8 @@ globalThis.PrismDeck=(()=>{
     lathe(metal,gold,[[454,48],[456,48.4],[459,47.6],[463,44],[465,41],[465.6,39]])
     lathe(metal,steel,[[465.8,36],[466,35],[466,33],[465.9,32]])
     lathe(lens,0x48eaff,[[466,24],[466,19],[465,18]])
-    lathe(enamel,navy,[[465,18],[465,10],[463,4],[458,0],[425,0]])
+    const bottom=fit.railLift?-fit.railLift:0
+    lathe(enamel,navy,[[465,18],[465,10],[463,4+bottom],[458,bottom],[425,bottom]])
     for(let k=0;k<spec.lamps;k++){
       const a=tau*k/spec.lamps
       const pos=xy(445,a),key=k%4===0,r=key?6.4:4.35,n=compact?8:16
@@ -185,9 +196,9 @@ globalThis.PrismDeck=(()=>{
       if(k%4===2)screw(xy(445,a+PI/spec.lamps),48.12,2.75)
     }
     end('rail')
-    // Use the exact same outer geometry as part 01, without its display floor.
+    // Reuse the moulding from part 01 with the specified crown profile.
     if(globalThis.PrismPocket){
-      const pocket=PrismPocket.build(24,false,compact)
+      const pocket=PrismPocket.build(24,false,compact,fit.pocketHeight,fit)
       const offset=cursor/11
       const body=pocket.vertices.subarray(0,-4*11)
       if(cursor+body.length>v.length)v=grow(v,cursor+body.length)
