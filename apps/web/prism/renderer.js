@@ -35,22 +35,34 @@ void main(){
   gl_Position=vec4((plane-pan*w)*screen,-forward,w);
 }`
 
-export const fragmentSource=`#version 300 es
+const scene=`#version 300 es
 precision highp float;
 in vec3 p;
 in vec3 n;
-in vec3 paint;
-flat in int surface;
 uniform float clock;
 uniform vec3 ball;
-uniform vec3 axis;
-uniform vec2 shadeDir;
 uniform float gold;
+out vec4 result;
+const vec3 eye=vec3(0.,1.273,.9696);
+`
+
+// Only the sphere needs the panel, lamp and tray reflection code. Keep it
+// out of the program that shades every pixel of both rotors and the housing.
+export const sphereSource=scene+`
+uniform vec3 axis;
+${ballLighting}
+void main(){
+  vec3 N=normalize(n);
+  vec3 V=normalize(eye-p);
+  result=vec4(lacquer(N,reflect(-V,N),clamp(dot(N,V),0.,1.)),1.);
+}`
+
+export const fragmentSource=scene+`
+in vec3 paint;
+flat in int surface;
+uniform vec3 shadowBounds;
 uniform vec3 prize;
 uniform sampler2D marks;
-out vec4 result;
-
-${ballLighting}
 
 float soft(float offset,float width,float fade) {
   return 1.0-smoothstep(width,width+fade,abs(offset));
@@ -73,14 +85,10 @@ void main(){
     return;
   }
   vec3 N=normalize(n);
-  vec3 V=normalize(vec3(0.,1.273,.9696)-p);
+  vec3 V=normalize(eye-p);
   vec3 R=reflect(-V,N);
   vec3 L=normalize(vec3(-.45,-.3,.86));
   float facing=clamp(dot(N,V),0.,1.);
-  if(surface==3) {
-    result=vec4(lacquer(N,R,facing),1.);
-    return;
-  }
   float fresnel=pow(1.-facing,3.);
   float light=max(0.,dot(N,L));
   float radius=length(p.xy);
@@ -116,17 +124,19 @@ void main(){
     col+=reflection*.13*smoothstep(-.02,0.,p.z);
   }
   vec3 delta=ball-p;
-  vec2 dist=delta.xy-.64*shadeDir*max(0.,delta.z);
-  float near=dot(dist,dist);
-  float penumbra=.00040+max(0.,delta.z-.023)*.012;
-  float shadow=(1.-smoothstep(.00009,penumbra*2.05,near))*
-               (1.-smoothstep(.017,.089,delta.z))*smoothstep(-.005,.012,delta.z);
-  // Contact darkening stays at the nearest surface when the cast shadow
-  // shifts. Both vanish naturally as the ball lifts away.
-  float contact=(1.-smoothstep(.023,.036,length(delta)))*smoothstep(.0,.022,dot(delta,N));
-  col*=1.-.35*shadow;
-  col*=1.-.85*contact;
-  col+=mix(vec3(.23,.034,.009),vec3(.28,.134,.006),gold)*contact*(1.-.74*contact);
+  if(dot(delta,delta)<shadowBounds.z){
+    vec2 dist=delta.xy-.64*shadowBounds.xy*max(0.,delta.z);
+    float near=dot(dist,dist);
+    float penumbra=.00040+max(0.,delta.z-.023)*.012;
+    float shadow=(1.-smoothstep(.00009,penumbra*2.05,near))*
+                 (1.-smoothstep(.017,.089,delta.z))*smoothstep(-.005,.012,delta.z);
+    // Contact darkening stays at the nearest surface when the cast shadow
+    // shifts. Both vanish naturally as the ball lifts away.
+    float contact=(1.-smoothstep(.023,.036,length(delta)))*smoothstep(.0,.022,dot(delta,N));
+    col*=1.-.35*shadow;
+    col*=1.-.85*contact;
+    col+=mix(vec3(.23,.034,.009),vec3(.28,.134,.006),gold)*contact*(1.-.74*contact);
+  }
   if(prize.z>0.){
     float d=length(p.xy-prize.xy);
     col+=vec3(1.,.82,.21)*(.66*soft(d-prize.z,.001,.007)+.29*soft(d,.03,.026));
@@ -162,19 +172,22 @@ function legend(gl) {
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
   gl.generateMipmap(gl.TEXTURE_2D)
 }
-function pipeline(gl) {
+function material(gl,vertex,fragment,extra) {
   const program=gl.createProgram()
-  gl.attachShader(program,compile(gl,gl.VERTEX_SHADER,vertexSource))
-  gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,fragmentSource))
+  gl.attachShader(program,vertex)
+  gl.attachShader(program,compile(gl,gl.FRAGMENT_SHADER,fragment))
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
-  gl.useProgram(program)
+  const uniforms=['screen','pan','rotation','shift','clock','ball','gold',...extra]
+  const locations=Object.fromEntries(uniforms.map(key=>[key,gl.getUniformLocation(program,key)]))
+  return {program,...locations}
+}
+function pipeline(gl) {
+  const vertex=compile(gl,gl.VERTEX_SHADER,vertexSource)
+  const cabinet=material(gl,vertex,fragmentSource,['shadowBounds','prize'])
+  const sphere=material(gl,vertex,sphereSource,['mouthAndGap','axis'])
   gl.enable(gl.DEPTH_TEST)
   legend(gl)
-  const loc=name=>gl.getUniformLocation(program,name)
-  const screen=loc('screen'),pan=loc('pan'),rotation=loc('rotation'),shift=loc('shift'),time=loc('clock')
-  const center=loc('ball'),axis=loc('axis'),gold=loc('gold'),prize=loc('prize')
-  const direction=loc('shadeDir'),mouth=loc('mouthAndGap')
   const upload=compact=>meshes(compact).map(vertices=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
@@ -188,8 +201,8 @@ function pipeline(gl) {
   })
   const fine=upload(false)
   let coarse,objects=fine
-  function render(index,angle) {
-    gl.uniform2f(rotation,Math.cos(angle),Math.sin(angle))
+  function render(mat,index,angle) {
+    gl.uniform2f(mat.rotation,Math.cos(angle),Math.sin(angle))
     gl.bindVertexArray(objects[index].vao)
     gl.drawArrays(gl.TRIANGLES,0,objects[index].count)
   }
@@ -200,33 +213,44 @@ function pipeline(gl) {
     let x=ball?.x??0,y=ball?.y??0
     gl.viewport(0,0,w,h)
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-    gl.uniform2f(screen,2*scale/w,2*scale/h)
-    gl.uniform1f(time,clock)
-    gl.uniform3f(shift,0,0,0)
-    gl.uniform3f(center,ball?.x??0,ball?.y??0,ball?.z??-2)
-    if(ball){
-      const {dx,dy,px,py,gap}=lightAt(clock,ball)
-      gl.uniform1f(gold,ball.inner?1:0)
-      gl.uniform2f(direction,dx,dy)
-      gl.uniform3f(mouth,px,py,gap)
-    }
+    let radius=0
     if(winner) {
       const track=winner.inner?INNER:OUTER
       const angle=track.omega*clock+TAU*winner.hole/track.holes
       x=track.orbit*Math.cos(angle)
       y=track.orbit*Math.sin(angle)
-      gl.uniform3f(prize,x,y,track.mouth)
-    }else gl.uniform3f(prize,0,0,0)
+      radius=track.mouth
+    }
     // Pan on the track plane. Following the ball's height would hide bounces.
     const k=1-.795601*y/1.60
-    gl.uniform2f(pan,follow?x/k:0,follow?-.606*y/k+.07:0)
-    render(0,0)
-    render(1,clock*OUTER.omega)
-    render(2,clock*INNER.omega)
+    const light=ball&&lightAt(clock,ball)
+    function bind(mat){
+      gl.useProgram(mat.program)
+      gl.uniform2f(mat.screen,2*scale/w,2*scale/h)
+      gl.uniform2f(mat.pan,follow?x/k:0,follow?-.606*y/k+.07:0)
+      gl.uniform1f(mat.clock,clock)
+      gl.uniform3f(mat.ball,ball?.x??0,ball?.y??0,ball?.z??-2)
+      gl.uniform1f(mat.gold,ball?.inner?1:0)
+    }
+    bind(cabinet)
+    gl.uniform3f(cabinet.shift,0,0,0)
+    gl.uniform3f(cabinet.prize,x,y,radius)
+    if(light){
+      const {dx,dy}=light
+      // Maximum penumbra radius 50 mm, vertical reach 89 mm. Cull only
+      // fragments beyond both shadow terms, including on a steep light ray.
+      const reach=.050+.64*.089*Math.hypot(dx,dy)
+      gl.uniform3f(cabinet.shadowBounds,dx,dy,reach*reach+.089*.089)
+    }else gl.uniform3f(cabinet.shadowBounds,0,0,0)
+    render(cabinet,0,0)
+    render(cabinet,1,clock*OUTER.omega)
+    render(cabinet,2,clock*INNER.omega)
     if(ball){
-      gl.uniform3f(shift,ball.x,ball.y,ball.z)
-      gl.uniform3fv(axis,ball.axis??[0,0,1])
-      render(3,0)
+      bind(sphere)
+      gl.uniform3f(sphere.shift,ball.x,ball.y,ball.z)
+      gl.uniform3fv(sphere.axis,ball.axis??[0,0,1])
+      gl.uniform3f(sphere.mouthAndGap,light.px,light.py,light.gap)
+      render(sphere,3,0)
     }
   }
 }
