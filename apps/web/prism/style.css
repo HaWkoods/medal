@@ -184,3 +184,36 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
   #bets button{min-width:3.8em}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.expand{pointer-events:auto;display:flex;align-items:center;position:absolute;bottom:4%;right:4.5%;gap:.36em;z-index:1;border:1px solid #8ae0fbaa;border-radius:.72em;background:#072049df;box-shadow:0 2px 0 #041733;padding:.67em;font-size:.9em}
+.expand svg{width:1.22em;height:1.22em;fill:none;stroke:currentColor;stroke-width:2.5}
+.demoLabel{font-size:.87em;color:#aaf8f0;margin-right:.55em}
+.observer main{display:flex;flex-direction:column;align-items:center;padding-block:.52em .85em;width:min(98vw,152svh,1540px);height:calc(100svh - 6.1*var(--unit))}
+.observer #read{padding:.46em 1.42em;color:var(--cream);background:#071939e8;border:1px solid #5591bb;border-radius:2em;text-align:center;min-width:15em}
+.observer #wheel{position:static;width:100%;height:auto;flex:1;min-height:0;filter:drop-shadow(0 .38em .46em #0018317a)}
+.observer .controls,.scrub{width:min(97%,61em)}
+.scrub{display:flex;align-items:center;gap:1em;padding:.2em .85em .6em}
+#seek{flex:1;min-width:0;accent-color:#ffe358;cursor:pointer;height:1.5em;margin:0}
+#elapsed{min-width:5.2em;text-align:right;font-variant-numeric:tabular-nums}
+.observer .controls{justify-content:center;gap:1em;height:auto;padding:.76em;margin:0;flex:none}
+.observer .controls button:not(#start){padding:0 .8em;background:linear-gradient(#386695,#183962);border:1px solid #619aca;border-radius:.74em;height:3em;box-shadow:var(--bevel);min-width:7em}
+.observer .controls button[aria-pressed=true]:not(#start){color:#affff4;border-color:#65f5e2}
+.observer button:disabled{opacity:.63}
+.observer #start{width:10em;height:2.32em}
+@media(max-aspect-ratio:11/10){
+  .expand{right:1%;bottom:2%;padding:.7em}
+  .expand span{display:none}
+  .observer main{height:min(93svh,147vw);max-height:calc(100svh - 4em)}
+  .observer .controls{display:grid;grid-template-columns:1fr 1fr;gap:.68em}
+  .observer .controls button:not(#start){height:3.42em}
+  .observer #start{width:100%;height:2.63em}
+  .observer #read{font-size:.93em}
+  .demoLabel{font-size:.78em;margin-right:0}
+}
+@media(max-height:530px) and (min-aspect-ratio:11/10){
+  .observer main{height:calc(100svh - 3.8em);padding:0 0 .5em}
+  .observer #read{position:absolute;left:1%;top:5em;font-size:.96em;min-width:0;padding:.5em .8em;max-width:17vw}
+  .observer .controls{padding:.45em}
+}
+#follow[aria-pressed=true]{color:#a4faee;border-color:#53dfd5}
+@media(max-width:520px){.demoLabel{display:none}.observer #follow{font-size:.94em}}
+.observer #wheel[data-view=follow]{background:radial-gradient(ellipse at center,#23598d,#082348 76%,#031731);border-radius:1em;outline:1px solid #7acde67a}

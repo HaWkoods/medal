@@ -23,3 +23,24 @@ export function ping(key=0) {
     osc.stop(t+length)
   })
 }
+
+// Impact energy drives a short, damped two-part transient. No audio assets.
+let lastImpact=-1
+export function contactSound(frame) {
+  if(!audio||!soundOn()||!frame.impact)return
+  const t=audio.currentTime
+  if(t-lastImpact<.042)return
+  lastImpact=t
+  const note={rail:330,lane:231,deck:310,lip:625,tube:360,bank:475,divider:780}[frame.kind]
+  if(!note)return
+  const level=Math.min(.09,.13*frame.impact)
+  for(const ratio of [1,2.37]){
+    const osc=audio.createOscillator(),gain=audio.createGain()
+    osc.frequency.value=note*ratio
+    gain.gain.setValueAtTime(level/ratio,t)
+    gain.gain.exponentialRampToValueAtTime(.0001,t+.095/ratio)
+    osc.connect(gain).connect(audio.destination)
+    osc.start(t)
+    osc.stop(t+.105)
+  }
+}

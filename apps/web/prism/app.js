@@ -1,7 +1,7 @@
 import {RULES,STAKES,COLORS,OUT,GATE,INSIDE,RING,CHOICE,play,initial,advance,score,lit} from './game.js'
 import {STEP,HOLD} from './physics.js'
-import {createWheel,trace,position} from './wheel.js'
-import {enable,ping,soundOn} from './sound.js'
+import {createWheel,trace,position,readyBall} from './wheel.js'
+import {enable,ping,soundOn,contactSound} from './sound.js'
 
 const $=id=>document.getElementById(id)
 const draw=createWheel($('wheel'))
@@ -46,6 +46,7 @@ function controls() {
   const running=phase==='running',idle=phase==='idle'
   const retry=phase==='offline'
   const low=wallet && wallet.balance<bet
+  $('expand').hidden=running
   $('bets').hidden=running
   $('running').hidden=!running
   $('practice').hidden=running
@@ -237,8 +238,7 @@ function frame(now) {
   if(!run) {
     if(result)return
     if(motion())idleTime+=delta*.27
-    const a=-.65-idleTime*.34
-    draw(idleTime,{x:.375*Math.cos(a),y:.375*Math.sin(a),z:.058,fall:0,inner:false})
+    draw(idleTime,readyBall())
     if(motion())requestDraw()
     return
   }
@@ -256,10 +256,10 @@ function frame(now) {
     const capture=t>=shot.duration
     const step=Math.min(frames.length-1,Math.floor(t/STEP))
     for(let i=run.impact+1;i<=step;i++){
-      if(frames[i].impact){ping('peg');break}
+      if(frames[i].impact){contactSound(frames[i]);break}
     }
     run.impact=step
-    draw(clock+t,position(frames,t,shot,inner,clock+t),capture?{inner,hole:shot.hole}:null)
+    draw(clock+t,position(frames,t,inner),capture?{inner,hole:shot.hole}:null)
     if(capture&&!run.shown)land()
   }
   if(run)requestDraw()

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>抽選機｜PRISM TIDE｜MEDAL PARK</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="machine.js"></script>
+</head>
+<body class="observer">
+  <header>
+    <div class="bar">
+      <a href="/prism/" class="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l-8 8 8 8m-7-8h15"/></svg>ゲームへ</a>
+      <h1><svg class="logo" viewBox="0 0 68 60" aria-hidden="true">
+        <path fill="#37ebea" d="M1 43Q15 30 32 41T67 40Q55 58 33 48T1 43M7 51Q20 43 37 53Q52 59 60 51Q52 65 30 56T7 51"/>
+        <path fill="#ffcd42" stroke="#fff3a9" stroke-width="2" d="M32 2L38 18L55 23L38 28L32 43L26 28L9 23L26 18Z"/>
+        <path fill="white" d="M32 2L32 23L9 23L26 18ZM32 23H55L38 28L32 43Z"/>
+        <path fill="#fff68d" d="M54 0l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+      </svg>PRISM <span>TIDE</span></h1>
+      <span class="demoLabel">メダル消費なし</span>
+      <button id="follow" aria-pressed="false">接写 ×2</button>
+      <button id="audio" aria-label="効果音" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="off" d="m16 9 6 6m0-6-6 6"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <div id="read" role="status">外周のボールを1球ずつ試せます</div>
+    <canvas id="wheel" aria-label="立体抽選機。外周に24個のポケットがあります"></canvas>
+    <div class="scrub">
+      <input id="seek" type="range" aria-label="再生位置" min="0" max="1" step="0.001" value="0" disabled>
+      <output id="elapsed">0.00 秒</output>
+    </div>
+    <section class="controls" aria-label="抽選機の操作">
+      <button id="speed" aria-pressed="false">速度 ×1</button>
+      <button id="pause" disabled>一時停止</button>
+      <button id="repeat" disabled>同じ球を再生</button>
+      <button id="start">1球発射</button>
+    </section>
+  </main>
+</body>
+</html>

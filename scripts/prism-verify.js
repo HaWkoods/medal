@@ -3,7 +3,8 @@ import {play,advance,initial,RING,GATE} from '../apps/web/prism/game.js'
 import {launch,roll,INNER,OUTER,STEP} from '../apps/web/prism/physics.js'
 import {cpus} from 'node:os'
 const n=100000
-let seed=121901
+const repeat=process.argv.includes('--replicate')
+let seed=repeat?482561:121901
 function random(){
   seed ^= seed<<13
   seed ^= seed>>>17
@@ -39,7 +40,7 @@ const rate=1+delta/n/10, radius=1.96*Math.sqrt(variance/n)/10
 console.log({ms:(performance.now()-start)/n,fail,stake:n*10,paid:n*10+delta,mean:delta/n,variance,balls:balls/n,
   rate,ci:[rate-radius,rate+radius],hit,won:wilson(hit),positive,net:wilson(positive),perfect,finish:wilson(perfect)})
 if(fail || radius>.02 || rate-radius<.85 || rate+radius>1.05) process.exitCode=1
-for(const track of [OUTER,INNER]){
+if(!repeat)for(const track of [OUTER,INNER]){
   const {holes}=track
   const bins=[Array(holes).fill(0),Array(holes).fill(0)]
   let longest=0,changed=0,errors=0
