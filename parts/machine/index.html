@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>抽選機｜PRISM TIDE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="labels.css">
+  <link rel="stylesheet" href="../pocket/studio.css">
+  <link rel="stylesheet" href="machine.css">
+</head>
+<body>
+  <header>
+    <div class="brand" lang="en">
+      <svg class="prism" viewBox="0 0 40 38" aria-hidden="true">
+        <path fill="#63eefc" d="M18 2 1 32l15-9z"/><path fill="#4695ff" d="M21 2l-2 21 18 8z"/>
+        <path fill="#975fff" d="M4 34h30l-17-8z"/><path fill="#fff" d="M32 0l1.6 5.1 5 1.6-5 1.5L32 13l-1.5-4.8L26 6.7l4.5-1.6z"/>
+      </svg>
+      <div>PRISM <span>TIDE</span><small>PARTS STUDIO</small></div>
+    </div>
+    <h1>抽選機</h1>
+    <div class="header-actions">
+      <button id="sound" aria-label="効果音" aria-pressed="false" title="効果音のオン・オフ">
+        <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="mute" d="M17 10l5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>効果音</span>
+      </button>
+      <button id="reset" title="投球と表示をリセット" aria-label="投球と表示をリセット">
+        <svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 1 1 .9 8M4 3v6h6"/></svg><span>リセット</span>
+      </button>
+      <button id="full" title="全画面" aria-label="全画面">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <canvas id="part" tabindex="0" aria-label="立体抽選機。スペースで発射・一時停止。矢印キーで回転、プラスとマイナスで拡大縮小" aria-describedby="hint"></canvas>
+    <div class="mode" role="group" aria-label="観察する位置">
+      <button data-mode="full" aria-pressed="true">全体</button>
+      <button data-mode="overhead" aria-pressed="false">真上</button>
+      <button data-mode="follow" aria-pressed="false">追尾</button>
+    </div>
+    <div class="reading">
+      <div class="status" role="status"><i></i><span id="status">発射待ち</span></div>
+      <div class="values"><span id="velocity">0.00</span> <small>m/s</small></div>
+    </div>
+    <div class="zoom" role="group" aria-label="拡大・縮小">
+      <button id="plus" title="拡大" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button id="scale" title="等倍に戻す" aria-label="等倍に戻す">100%</button>
+      <button id="minus" title="縮小" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+    <div id="error" hidden role="alert"></div>
+  </main>
+  <footer>
+    <div class="transport">
+      <div class="timeline">
+        <span id="elapsed">0.00 s</span>
+        <input type="range" min="0" max="1" value="0" step="0.001" id="seek" aria-label="再生位置" disabled>
+        <span id="length">—</span>
+      </div>
+      <div class="controls">
+        <div class="routes" role="group" aria-label="ボールを発射する走路">
+          <button data-track="outer" aria-pressed="true"><i class="dot"></i>外周</button>
+          <button data-track="inner" aria-pressed="false"><i class="dot gold"></i>内周</button>
+        </div>
+        <div class="speed">
+          <label for="speed">初速</label>
+          <input type="range" min="1240" max="1720" step="10" value="1480" id="speed">
+          <output for="speed" id="power">1.48 <small>m/s</small></output>
+        </div>
+        <button id="action" disabled>
+          <svg viewBox="0 0 24 24"><path class="go" d="M6 4v16l14-8z"/><path class="pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+          <span>1球発射</span>
+        </button>
+        <button id="replay" title="直前と同じ軌道を再生" disabled>
+          <svg viewBox="0 0 24 24"><path d="M3 9a9 9 0 1 1 1 8M3 3v6h6"/><path d="M10 9v6l5-3z"/></svg>
+          同じ球
+        </button>
+        <div class="rate">
+          <select id="rate" aria-label="再生速度" title="再生速度">
+            <option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option>
+          </select>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+      </div>
+    </div>
+    <p id="hint"><span>ドラッグで回転</span><i></i><span>ホイールで拡大・縮小</span><i></i><span>スペースで発射・一時停止</span></p>
+  </footer>
+  <script src="../pocket/profile.js"></script>
+  <script src="../deck/deck.js"></script>
+  <script src="../deck/studio.js"></script>
+  <script src="contact.js"></script>
+  <script src="solver.js"></script>
+  <script src="lacquer.js"></script>
+  <script src="assembly.js"></script>
+  <script src="audio.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

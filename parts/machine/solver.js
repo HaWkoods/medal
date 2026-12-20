@@ -1,0 +1,144 @@
+// Free-running bench, distances in millimetres and time in seconds.
+// Angles increase from +Y towards +X. Angular velocities of the ball use
+// right-handed Cartesian axes. Only the motors supply energy to the ball.
+globalThis.PrismRoll=(()=>{
+  'use strict'
+  const {sin,cos,hypot,abs,max,min,round,sqrt,atan2,PI}=Math
+  const R=23,tau=2*PI,g=9810,step=1/480,limit=20
+  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,wall:425,hub:244.7,
+    motor:.41,drag:.158,low:1240,high:1720,dir:-1})
+  const inner=Object.freeze({holes:6,orbit:115,throat:36,lo:156,wall:210,hub:56,
+    motor:-.54,drag:.30,low:850,high:1110,dir:1})
+  const track=inside=>inside?inner:outer
+  const mod=(i,n)=>(i%n+n)%n
+  const k=.19,norm=1/hypot(1,k)
+  const height=(route,r)=>k*(r-(route===inner?156:340))
+  function release(inside,azimuth=1.01){
+    const ring=track(inside),r=ring.wall-R-4
+    return {x:r*sin(azimuth),y:r*cos(azimuth),z:height(ring,r)+R/norm,
+      ax:.6,ay:0,az:.8,t:0,speed:0,impact:0,kind:''}
+  }
+  function simulate(skin,input,dt=step){
+    const {inside=false,azimuth=1.01,speed,phase=0}=input
+    const ring=track(inside),{motor,drag,holes,orbit,lo,hub,throat}=ring
+    if(!Number.isFinite(azimuth+speed+phase)||speed<ring.low||speed>ring.high||
+      (dt!==step&&dt!==step/2))throw RangeError('launch')
+    const pitch=tau/holes,frames=[],scratch={}
+    const start=release(inside,azimuth),v0=ring.dir*speed
+    let {x,y,z,ax,ay,az}=start
+    let u=v0*cos(azimuth),v=-v0*sin(azimuth),w=0
+    let wx=v0*sin(azimuth)*norm/R,wy=v0*cos(azimuth)*norm/R,wz=v0*k*norm/R
+    let impact=0,kind='',hole=-1,depth=0
+    const damp=Math.exp(-drag*dt)
+    function sample(t){
+      frames.push({x,y,z,t,ax,ay,az,speed:sqrt(u*u+v*v+w*w),impact,kind})
+      impact=0;kind=''
+    }
+    // Coulomb-limited tangential impulse, inertia 2/5 m R². Measure the
+    // surface velocity at the actual contact point on the moving insert.
+    function hit(nx,ny,nz,penetration,omega,bounce,material){
+      if(penetration<=0)return
+      x+=nx*penetration;y+=ny*penetration;z+=nz*penetration
+      const a=u-omega*(y-ny*R)-(wy*nz-wz*ny)*R
+      const b=v+omega*(x-nx*R)-(wz*nx-wx*nz)*R
+      const c=w-(wx*ny-wy*nx)*R
+      const normal=a*nx+b*ny+c*nz
+      if(normal>=0)return
+      const force=-normal*(normal < -85?1+bounce:1)
+      const dx=a-normal*nx,dy=b-normal*ny,dz=c-normal*nz
+      const slip=sqrt(dx*dx+dy*dy+dz*dz)
+      const friction=slip>0?min(2/7,(material==="divider"?.15:.205)*force/slip):0
+      u+=force*nx-dx*friction;v+=force*ny-dy*friction;w+=force*nz-dz*friction
+      const torque=2.5*friction/R
+      wx+=(ny*dz-nz*dy)*torque;wy+=(nz*dx-nx*dz)*torque;wz+=(nx*dy-ny*dx)*torque
+      if(-normal>max(105,impact)){impact=-normal;kind=material}
+    }
+    function bank(){
+      let r=sqrt(x*x+y*y)
+      const wall=ring.wall-R
+      if(r>wall){hit(-x/r,-y/r,0,r-wall,0,.32,'wall');r=wall}
+      if(r<hub+R){hit(x/r,y/r,0,hub+R-r,inside?0:motor,.42,'back');r=hub+R}
+      if(r<=lo-R)return
+      // Clamp the closest point to the start of the actual lane. The edge
+      // stays solid, but the old solver's invisible continuation is gone.
+      const h=height(ring,r),normal=(z-h)*norm
+      if(normal>=R)return
+      if(r+normal*k*norm>=lo){
+        hit(-k*norm*x/r,-k*norm*y/r,norm,R-normal,0,.24,'lane')
+      }else{
+        const dr=r-lo,dz=z-height(ring,lo),d=hypot(dr,dz)
+        if(d>0&&d<R)hit(dr*x/(d*r),dr*y/(d*r),dz/d,R-d,0,.33,'edge')
+      }
+    }
+    function moduleContact(angle){
+      const s=sin(angle),c=cos(angle)
+      const X=c*x-s*y,Y=s*x+c*y
+      const q=skin.nearest(X,Y,z,R,scratch)
+      if(!q)return
+      const d=sqrt(q.d2)
+      if(d<1e-9)throw Error('Degenerate contact')
+      const side=abs(X-q.x)>24 && z-q.z>7
+      const tube=z<-5&&abs(q.z)<5
+      hit((c*q.x+s*q.y)/d,(c*q.y-s*q.x)/d,q.z/d,R-d,motor,
+        tube?.32:side?.62:.54,tube?'tube':side?'divider':'lip')
+    }
+    function plates(t){
+      const r=sqrt(x*x+y*y)
+      if(r>lo+R||z>(inside?R+.4:R+27))return
+      const base=phase+motor*t,unit=(atan2(x,y)-base)/pitch
+      const index=round(unit),a=base+index*pitch
+      const dx=x-orbit*sin(a),dy=y-orbit*cos(a),d=hypot(dx,dy)
+      if(z<-8&&d<throat){
+        if(d>throat-R)hit(-dx/d,-dy/d,0,d+R-throat,motor,.32,'tube')
+        if(z<=-30&&d<throat-R+3)hole=mod(index,holes)
+        return
+      }
+      if(inside){
+        // Round the 36 mm receiver collar to match the inner carrier.
+        const lip=2.5,dr=d-throat-lip,dz=z+lip-.3
+        if(dr>=0){hit(0,0,1,(d<39.5?.3:0)+R-z,motor,.28,'plate');return}
+        const dist=hypot(dr,dz)
+        if(d>0&&dist>0&&dist<R+lip)
+          hit(dx*dr/(d*dist),dy*dr/(d*dist),dz/dist,R+lip-dist,motor,.5,'lip')
+      }else{
+        moduleContact(a)
+        if(r*sin((.5-abs(unit-index))*pitch)<R)
+          moduleContact(a+(unit<index?-pitch:pitch))
+      }
+    }
+    function rotateStripe(){
+      const m=sqrt(wx*wx+wy*wy+wz*wz)
+      if(m<1e-9)return
+      const i=wx/m,j=wy/m,k=wz/m,c=cos(m*dt),s=sin(m*dt)
+      const dot=(i*ax+j*ay+k*az)*(1-c)
+      const X=ax*c+(j*az-k*ay)*s+i*dot,Y=ay*c+(k*ax-i*az)*s+j*dot
+      az=az*c+(i*ay-j*ax)*s+k*dot;ax=X;ay=Y
+    }
+    sample(0)
+    for(let i=1;i<=limit/dt;i++){
+      const t=i*dt
+      u*=damp;v*=damp;wx*=damp;wy*=damp;wz*=damp
+      w-=g*dt
+      x+=u*dt;y+=v*dt;z+=w*dt
+      bank()
+      plates(t)
+      if(!Number.isFinite(x+y+z)||z>260||z< -38||hypot(x,y)>ring.wall-R+1)throw Error('Invalid trajectory')
+      rotateStripe()
+      depth=min(depth,z)
+      if(i%round(step/dt)===0||hole!==-1)sample(t)
+      if(hole!==-1)break
+    }
+    return {frames,hole,duration:frames.at(-1).t,depth,input:{...input,inside,azimuth,phase}}
+  }
+  // No resimulation when scrubbing or playing in slow motion.
+  function read(shot,t){
+    const {frames,duration}=shot
+    if(t>=duration)return frames.at(-1)
+    if(t<=0)return frames[0]
+    const i=min(frames.length-2,Math.floor(t/step))
+    const a=frames[i],b=frames[i+1],u=(t-a.t)/(b.t-a.t)
+    const mix=key=>a[key]+u*(b[key]-a[key])
+    return {t,x:mix('x'),y:mix('y'),z:mix('z'),ax:mix('ax'),ay:mix('ay'),az:mix('az'),speed:mix('speed')}
+  }
+  return Object.freeze({simulate,read,track,release,step,limit})
+})()

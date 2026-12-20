@@ -16,7 +16,7 @@ globalThis.PrismDeck=(()=>{
   const rgb=c=>[(c>>16)/255,(c>>8&255)/255,(c&255)/255]
   const xy=(r,a)=>[r*sin(a),r*cos(a)]
   const origin=[0,0]
-  function build(compact=false){
+  function build(compact=false,split=false){
     const N=compact?144:384
     // Keep the staging buffers typed. In particular, avoid expanding the
     // reference cartridge into an intermediate array of JS numbers.
@@ -131,6 +131,7 @@ globalThis.PrismDeck=(()=>{
       else lathe(bulb,0xffd580,[[.01,30],[3.1,29.8],[4,28.7]],compact?8:16,pos)
     }
 
+    if(split)end('bed')
     // Six open receiver collars in the inner carrier. They are not scored
     // pockets. Radial sections meet the circular rim of each true aperture.
     const steps=compact?6:16
@@ -154,6 +155,7 @@ globalThis.PrismDeck=(()=>{
       lathe(metal,steel,[[36,-4,.58],[36,-2,.8],[36.6,-.6],[38.25,.3],[39.1,.13],[39.5,0]],n,center)
       screw(xy(122,a+PI/6),.12)
     }
+    if(split)end('rotor')
     // Raised centre cap, with a separate machined brass bezel.
     lathe(metal,gold,[[45,26],[48,26],[51,24],[55,20],[56,15],[56,-6]],N/2)
     lathe(enamel,navy,[[.01,33],[28,31.8],[40,29.8],[46,27.7],[47,25.4]],N/2)
@@ -166,7 +168,7 @@ globalThis.PrismDeck=(()=>{
     triangle(0x72faff,[[-1,-24],[-24,14],[-4,4]])
     triangle(0x499fff,[[1,-24],[1,4],[24,14]])
     triangle(0x956bff,[[-20,17],[0,7],[20,17]])
-    end('bed')
+    end(split?'hub':'bed')
 
     // Removable outer guard with recessed, individually lensed lamps.
     lathe(liner,0x82aec8,[[425,0,.6],[425,16,.64],[425,23,.86],[425,43]])
