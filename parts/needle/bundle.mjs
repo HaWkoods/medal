@@ -9,7 +9,7 @@ export function bundle(){
     .replace(/<script src="([a-z]+\.js)"><\/script>/g,(_,name)=>'<script>\n'+source(name)+'\n</script>')
 }
 if(import.meta.main){
-  const file=process.argv[2]??join(tmpdir(),'Prism-Needle-08.html')
+  const file=process.argv[2]??join(tmpdir(),'Prism-Needle-09.html')
   writeFileSync(file,bundle(),{flag:'wx'})
   console.log(file)
 }

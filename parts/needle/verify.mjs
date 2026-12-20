@@ -17,16 +17,17 @@ export function measure(n=100000){
     return ((t^(t>>>14))>>>0)/4294967296
   }
   const t0=performance.now()
-  const {lines,length}=E
-  const expected=2*(Math.sqrt(length*length-1)-Math.acos(1/length))/Math.PI
-  let hits=0,bridges=0,moves=0,up=0,straight=0
+  const {lines,tau}=E,expected=1/lines
+  let hits=0,bridges=0,moves=0,inward=0,straight=0,candidates=0,seam=0
   const matrix=Array.from({length:lines},()=>Array(lines).fill(0))
   for(let trial=0;trial<n;trial++){
     const board=E.toss(180,uniform)
-    hits+=Number(E.candidate(board.throws[0])!==null)
+    hits+=Number(board.throws[0].theta>=tau-E.step)
+    candidates+=board.candidates
+    for(const b of board.bridges)if(b.gap===lines-1)seam++
     bridges+=board.bridges.length
     for(const r of board.rails)for(let p=1;p<r.length;p++){
-      if(!(r[p].y-r[p-1].y>=E.clearance))throw Error('crowded pins '+trial)
+      if(!(r[p].r-r[p-1].r>=E.clearance))throw Error('crowded pins '+trial)
     }
     let mask=0
     for(let i=0;i<lines;i++){
@@ -37,17 +38,29 @@ export function measure(n=100000){
       matrix[i][out]++
       moves+=a.steps
       if(!a.steps)straight++
-      for(let j=2;j<a.path.length;j+=2)if(a.path[j].y<a.path[j-1].y)up++
+      // Reconstruct the reverse walk from the exit, independently of follow().
+      let rail=out,radius=E.rim
+      for(let j=a.path.length-2;j>=2;j-=2){
+        const hit=board.rails[rail].findLast(p=>p.r<radius)
+        const end=a.path[j],start=a.path[j-1]
+        if(!hit||hit.id!==end.id||hit.r!==end.r||start.rail!==hit.to||start.r!==hit.end||
+          end.rail!==rail||E.pick(end.x,end.y)!==rail+1)
+          throw Error('reverse walk '+trial)
+        if(end.r<start.r)inward++
+        rail=hit.to;radius=hit.end
+      }
+      if(rail!==i||board.rails[rail].some(p=>p.r<radius))throw Error('invalid origin '+trial)
     }
     if(mask!==(1<<lines)-1)throw Error('missing exit '+trial)
   }
   return {n,seed:2137,expected,hits,rate:hits/n,interval:wilson(hits,n),bridges:bridges/n,
-    steps:moves/n/lines,up,straight,unchanged:[0,8].map(i=>matrix[i][i]/n),
+    candidateRate:candidates/n/180,seam,steps:moves/n/lines,inward,straight,
+    unchanged:matrix[0][0]/n,unchangedInterval:wilson(matrix[0][0],n),
     msPerBoard:(performance.now()-t0)/n,matrix}
 }
 if(import.meta.main){
   const {matrix,...stats}=measure()
   console.log(JSON.stringify(stats))
   if(process.argv.includes('--matrix'))console.table(matrix)
-  if(Math.abs(stats.rate-stats.expected)>.008||stats.msPerBoard>=5)process.exitCode=1
+  if(Math.abs(stats.rate-stats.expected)>.004||stats.msPerBoard>=5)process.exitCode=1
 }

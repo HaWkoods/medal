@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="dark">
-  <title>NEEDLE DROP｜針のあみだくじ</title>
+  <title>NEEDLE DROP｜放射状のあみだくじ</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="labels.css">
   <link rel="stylesheet" href="style.css">
@@ -25,12 +25,14 @@
 <main>
   <header>
     <div class="brand">
-      <svg viewBox="0 0 54 50" aria-hidden="true">
-        <defs><linearGradient id="prism" x2=".6" y2="1"><stop stop-color="#b0fff7"/><stop offset="1" stop-color="#26cabc"/></linearGradient></defs>
-        <g transform="skewX(-10) translate(8,0)" fill="url(#prism)"><path d="M1 46V10l7-6v36zm17 0V8l7-6v38zm17 0V8l7-6v38z"/></g>
-        <path d="m7 14 28 22" fill="none" stroke="#072036" stroke-width="11"/><path d="m7 14 28 22" fill="none" stroke="#ffc773" stroke-width="5.5" stroke-linecap="round"/><circle cx="7" cy="14" r="3.9" fill="#fff1be"/><circle cx="35" cy="36" r="3.9" fill="#fff1be"/>
+      <svg viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r="21" fill="#132a38" stroke="#469caa" stroke-width="1.6"/>
+        <path d="M6 6l20 13L46 6 33 26l13 20-20-13L6 46l13-20Z" fill="#3acbbd"/>
+        <path d="m26 0 6 20 20 6-20 6-6 20-6-20-20-6 20-6Z" fill="#bffbf5"/>
+        <path d="M26 0v26l6-6Zm26 26H26l6 6ZM26 52V26l-6 6ZM0 26h26l-6-6Z" fill="#55ded1"/>
+        <circle cx="26" cy="26" r="8" fill="#0c2136"/><circle cx="26" cy="26" r="5" fill="#ffcc78"/>
       </svg>
-      <h1><span lang="en">NEEDLE <em>DROP</em></span><small>針のあみだくじ</small></h1>
+      <h1><span lang="en">NEEDLE <em>DROP</em></span><small>放射状のあみだくじ</small></h1>
     </div>
     <div class="tools">
       <button id="audio" class="tool" aria-pressed="false" aria-label="効果音" title="効果音">
@@ -40,28 +42,21 @@
       <button id="screen" class="tool" aria-label="全画面" title="全画面" hidden><svg class="icon" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
     </div>
   </header>
-  <section class="machine" aria-label="針の抽選盤">
-    <div class="display">
-      <div class="msg"><span class="stage" id="stage">見本</span><span id="guide" role="status">入口の番号を選んでください</span></div>
-      <div class="readings">
-        <button id="inspect" aria-pressed="false" hidden>全ての針</button>
-        <span class="tossed">投下 <b id="landed">0</b> 本</span>
-        <span>橋 <b id="linked">–</b> 本</span>
-      </div>
-    </div>
-    <div class="face">
-      <div id="entries" class="row" role="group" aria-label="入口の番号"></div>
-      <div class="field" id="field">
-        <canvas id="board" role="img" aria-label="18本の縦線と針の配置見本"></canvas>
-      </div>
-      <div class="row" id="exits" aria-hidden="true"></div>
+  <section class="machine" aria-label="円形の抽選盤">
+    <div class="field" id="field">
+      <canvas id="board" role="img" aria-label="中心から伸びる18本の線と針の配置見本"></canvas>
     </div>
     <div class="console">
+      <div class="display">
+        <span class="stage" id="stage">見本</span>
+        <span id="guide" role="status">出発する方向を選んでください</span>
+      </div>
       <div class="ticket">
         <button id="choose" aria-haspopup="dialog" aria-label="入口を選ぶ"><span>入口</span><strong id="inlet">–</strong><svg class="icon" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
         <svg class="icon transfer" aria-hidden="true"><use href="#ic-arrow"/></svg>
         <div class="result"><span>出口</span><strong id="outlet">–</strong></div>
       </div>
+      <div id="entries" role="group" aria-label="入口の番号"></div>
       <div class="number">
         <span>針の本数</span>
         <div id="counts" role="group" aria-label="投げる針の本数">
@@ -69,6 +64,11 @@
           <button aria-pressed="true" data-n="180" aria-label="180本">180</button>
           <button aria-pressed="false" data-n="270" aria-label="270本">270</button>
         </div>
+      </div>
+      <div class="readings">
+        <span class="tossed">投下 <b id="landed">0</b> 本</span>
+        <span>橋 <b id="linked">–</b> 本</span>
+        <button id="inspect" aria-pressed="false" hidden>全ての針</button>
       </div>
       <div class="actions">
         <button id="secondary" hidden><svg class="icon" aria-hidden="true"><use href="#ic-next"/></svg><span>結果へ</span></button>
@@ -82,24 +82,24 @@
   <div id="pads"></div>
 </dialog>
 <dialog id="rules" aria-labelledby="rules-title">
-  <div class="head"><h2 id="rules-title">針のあみだくじ</h2><button data-close aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
+  <div class="head"><h2 id="rules-title">放射状のあみだくじ</h2><button data-close aria-label="閉じる"><svg class="icon" aria-hidden="true"><use href="#ic-close"/></svg></button></div>
   <div class="example">
-    <svg viewBox="0 0 186 95" aria-hidden="true">
-      <g stroke="#668ca6" stroke-width="3"><path d="M18 4v87M68 4v87m50-87v87m50-87v87"/></g>
-      <path stroke="#ffc471" stroke-width="4" stroke-linecap="round" d="m8 20 70 27m-20 31 74-34"/>
-      <g fill="#ffdfa0" stroke="#945820"><circle cx="18" cy="24" r="4"/><circle cx="68" cy="43" r="4"/><circle cx="68" cy="73.5" r="4"/><circle cx="118" cy="50.5" r="4"/></g>
-      <path stroke="#55ffe3" stroke-width="2.5" fill="none" d="M18 2v22l50 19v30.5l50-23v39m-6-7 6 7 6-7"/>
-      <path stroke="#91a5ba" stroke-width="3" stroke-linecap="round" d="m147 13 21 61"/>
+    <svg viewBox="0 0 180 112" aria-hidden="true">
+      <path d="M90 108 12 21m78 87L61 5m29 103L119 5M90 108l78-87" fill="none" stroke="#7398b5" stroke-width="3"/>
+      <path stroke="#899cad" stroke-width="3" stroke-linecap="round" d="M53 63 125 87M80 40l83 22"/>
+      <path stroke="#ffc471" stroke-width="5" stroke-linecap="round" d="M80 72 98.5 78.2M107.1 47.2l29.4 7.8"/>
+      <g fill="#ffdfa0" stroke="#945820"><circle cx="80" cy="72" r="4"/><circle cx="98.5" cy="78.2" r="4"/><circle cx="107.1" cy="47.2" r="4"/><circle cx="136.5" cy="55" r="4"/></g>
+      <path stroke="#55ffe3" stroke-width="3" fill="none" d="m90 108-10-36 18.5 6.2 8.6-31 29.4 7.8L168 21m-11 0h11v11"/>
     </svg>
-    <p>金色の橋を渡り、渡った先からまた下へ進みます。</p>
+    <p>中心から外周へ。金色の橋を渡ったら、また外へ進みます。</p>
   </div>
   <ol>
-    <li>上の18本から入口を1つ選びます。最初の見本は選ぶと消えます。</li>
+    <li>盤面の線か番号を押して、18方向から入口を選びます。最初の見本は選ぶと消えます。</li>
     <li>本数を決めて「針を投げる」を押します。針の位置と向きは毎回ランダムです。</li>
-    <li>隣り合う縦線を2本とも横切った針が橋になります。橋が交差するか、接点が近すぎるときは先に落ちた橋を残します。</li>
-    <li>光が自動で進みます。斜め上の橋も渡り、最後に着いた出口の番号が抽選結果です。</li>
+    <li>針の中央を挟む隣の2本に針がかかると、交点の間が橋になります。18番と1番も隣同士です。橋が交差したり、接点が近すぎたりするときは、先に落ちた橋を残します。</li>
+    <li>内向きの橋も渡ります。光が最後に着いた外周の番号が抽選結果です。</li>
   </ol>
-  <p>入口を固定すると近くの出口に着きやすく、各番号の確率には差があります。出口の色は目印です。</p>
+  <p>入口を固定すると近くの出口に着きやすく、各番号の確率には差があります。色は目印です。</p>
   <p>結果の「全ての針」で、橋にならなかった針も確認できます。「再生」では同じ抽選を見直せます。</p>
   <button id="ok" data-close>わかりました</button>
 </dialog>

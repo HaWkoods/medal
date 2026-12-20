@@ -4,23 +4,20 @@
   const canvas=$('board'),painter=NeedlePainter(canvas)
   // An illustrative, hand-drawn arrangement. Never used in a draw.
   const sample={bridges:[
-    [0,1.4,2],[2,2.3,1.4],[3,3.4,2.7],[4,1.2,1.7],[6,2.6,1.8],
-    [7,3.6,3.3],[8,1.7,.9],[10,1,1.84],[11,3,2.42],[13,2,1.32],
-    [14,3.17,3.52],[15,1.6,2.06],[16,3.7,3.1],[0,5.63,4.81],
-    [1,2.92,3.73],[2,5.34,4.49],[3,6.3,7.25],[4,4.52,3.79],[5,2.66,3.3],
-    [5,6.3,5.32],[6,7.5,6.86],[7,5.27,5.91],[8,4.45,3.68],[9,2.49,3.08],
-    [9,5.42,6.16],[10,4.82,4.43],[11,7.28,6.52],[12,3.84,4.4],
-    [12,1.21,1.5],[13,6.39,5.52],[14,6.84,7.34],[15,4.83,5.43],[16,7.29,6.39],
-    [1,7.34,6.94],[4,5.5,5.9],[8,7.42,6.85]
+    [0,.34,.51],[0,.71,.64],[1,.32,.43],[2,.56,.4],[2,.75,.66],
+    [3,.31,.54],[4,.34,.43],[4,.7,.61],[5,.29,.49],[5,.74,.65],
+    [6,.33,.4],[7,.69,.59],[7,.29,.34],[8,.49,.37],[8,.77,.66],
+    [9,.53,.45],[10,.30,.54],[10,.66,.75],[11,.38,.33],[12,.65,.7],
+    [12,.45,.36],[13,.56,.44],[14,.29,.43],[14,.74,.63],[15,.31,.54],
+    [16,.67,.75],[16,.30,.35],[17,.53,.46]
   ].map(([gap,left,right])=>({gap,left,right}))}
   const state={mode:'select',board:sample,start:0,hover:0,route:null,count:180,inspect:false,
     elapsed:0,dropMs:0,runMs:0,paused:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches}
-  const entries=[],exits=[],pads=[]
+  const entries=[],pads=[]
   const num=n=>n?String(n).padStart(2,'0'):'–'
   const running=()=>state.mode==='fall'||state.mode==='trace'
   const text=(node,value)=>{if(node.textContent!==String(value))node.textContent=String(value)}
   const showPressed=(node,on)=>node.setAttribute('aria-pressed',String(on))
-  const colors=[185,212,261,331,28,154]
   let handle=0,last=null,sound=null,audible=false,lastSteps=0,lastToss=0
   function ping(freq,duration=.09,level=.035){
     if(!audible||!sound||sound.state!=='running')return
@@ -54,8 +51,8 @@
     document.body.dataset.mode=mode
     document.body.dataset.ready=mode==='select'&&start?'yes':'no'
     const stage=paused?'一時停止':active?(mode==='fall'?'投下中':'追跡中'):done?'抽選結果':start?'選択中':state.board?'見本':'待機中'
-    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?'光が通る道を追ってください':
-      done?route.exit+'番に到着　橋を'+route.steps+'回通過':start?start+'番からスタートします':'入口の番号を選んでください'
+    const guide=paused?'再開すると続きから進みます':mode==='fall'?'針を投げています':mode==='trace'?'中心から外周へ進んでいます':
+      done?route.exit+'番に到着　橋を'+route.steps+'回通過':start?start+'番からスタートします':'出発する方向を選んでください'
     text($('stage'),stage);text($('guide'),guide)
     text($('inlet'),num(start));text($('outlet'),done?num(route.exit):'–')
     $('choose').disabled=active
@@ -70,7 +67,7 @@
     for(let i=0;i<E.lines;i++){
       entries[i].disabled=active
       showPressed(entries[i],start===i+1);showPressed(pads[i],start===i+1)
-      exits[i].classList.toggle('won',done&&route.exit===i+1)
+      entries[i].classList.toggle('won',done&&route.exit===i+1)
     }
     if(active){
       setButton('secondary','next','結果へ')
@@ -81,9 +78,9 @@
       setButton('action','arrow','次の抽選')
     }else if(start)setButton('action','toss','針を投げる')
     else setButton('action','list','入口を選ぶ')
-    const stops=done?route.path.filter(p=>p.id!==null).map(p=>p.x+1):[]
+    const stops=done?route.path.filter(p=>p.id!==null).map(p=>p.rail+1):[]
     canvas.setAttribute('aria-label',done?'入口'+start+'番。'+(stops.length?'通過順 '+stops.join('、')+'。':'直進。')+'出口'+route.exit+'番。':
-      mode==='select'&&!start&&state.board?'18本の縦線と針の配置見本':guide)
+      mode==='select'&&!start&&state.board?'中心から伸びる18本の線と針の配置見本':guide)
   }
   function paint(tones=false){
     const {landed,linked,crossed}=painter.draw(state)
@@ -117,7 +114,7 @@
     if(state.elapsed>=state.dropMs&&state.mode==='fall'){
       state.mode='trace'
       state.route??=E.follow(state.board,state.start)
-      state.runMs=state.reduced?260:Math.min(8200,2100+(state.route.distance-E.height)*266)
+      state.runMs=state.reduced?260:Math.min(8200,2100+(state.route.distance-(E.rim-E.hub))*2300)
       controls()
     }
     if(state.mode==='trace'&&state.elapsed>=state.dropMs+state.runMs){finish();return}
@@ -175,11 +172,6 @@
   }
   for(let i=1;i<=E.lines;i++){
     entries.push(newKey(i,'entries'));pads.push(newKey(i,'pads'))
-    const end=document.createElement('div')
-    end.className='pocket'
-    end.textContent=String(i)
-    end.style.setProperty('--tone',colors[(i-1)%colors.length])
-    $('exits').append(end);exits.push(end)
   }
   for(const b of $('counts').children)b.onclick=()=>{
     if(running())return
@@ -219,9 +211,13 @@
   })
   function lane(e){
     const r=canvas.getBoundingClientRect()
-    return Math.min(E.lines,Math.max(1,Math.floor((e.clientX-r.left)*E.lines/r.width)+1))
+    return E.pick(2*(e.clientX-r.left)/r.width-1,2*(e.clientY-r.top)/r.height-1)
   }
-  canvas.onclick=e=>{if(state.mode==='select')choose(lane(e))}
+  canvas.onclick=e=>{
+    if(state.mode!=='select')return
+    const n=lane(e)
+    if(n)choose(n)
+  }
   function highlight(n){
     if(state.mode==='select'&&n!==state.hover){state.hover=n;paint()}
   }
@@ -237,7 +233,8 @@
       e.preventDefault()
       const sign=e.key==='ArrowLeft'?-1:1
       choose(state.start?(state.start-1+sign+E.lines)%E.lines+1:sign<0?E.lines:1)
-      entries[state.start-1].focus({preventScroll:true})
+      const key=entries[state.start-1]
+      if(key.offsetWidth)key.focus({preventScroll:true})
     }else if(e.code==='Space'&&(e.target===document.body||entries.includes(e.target))){
       e.preventDefault()
       if(entries.includes(e.target)&&entries[state.start-1]!==e.target)e.target.click()
