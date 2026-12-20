@@ -1,4 +1,5 @@
-import { TAU, INNER, OUTER, RADIUS, laneHeight } from './physics.js'
+import { TAU, INNER, OUTER, RADIUS } from './physics.js'
+import { lightAt } from './ball-light.js'
 import { INSIDE, RING, GATE, OUT } from './game.js'
 
 // Canvas fallback for machines with WebGL disabled. Same metre-scale motion samples.
@@ -141,17 +142,32 @@ function glyphs(c,list,phase,r) {
     c.fillText(label,x,y)
   }
 }
-function sphere(c,x,y,r,inner) {
+// Approximate the overhead panels on the projected hemisphere. The angles
+// come from the same light positions as WebGL, including on a paused replay.
+function sphere(c,x,y,r,ball,probe) {
+  const {inner,z}=ball
+  const hx=probe.dx*.53,hy=(probe.dy*.70-.714)*.53
   c.save()
   c.translate(x,y)
-  disk(c,0,0,r,shine(c,0,0,r,inner?['#fff','#fff17a','#ffb41b','#e2650d','#9a2905','#ffd352']:
-    ['#fff9d1','#ff8351','#ff4222','#ea1025','#a10a29','#ff6830']),'#fff6c5',1.3)
-  c.rotate(-.56)
-  c.beginPath()
-  c.ellipse(0,-r*.61,r*.44,r*.18,0,0,TAU)
-  c.fillStyle='#fffdf0da'
-  c.fill()
-  disk(c,-r*.28,-r*.42,r*.12,'white')
+  const base=c.createRadialGradient(r*hx,r*hy,0,0,0,r)
+  disk(c,0,0,r,stops(base,inner?['#ffef88','#ffbb16','#da6e06','#943415','#773c2a']:
+    ['#ff7951','#fe3219','#c70e12','#80081b','#652539']))
+  c.clip()
+  // A little light reflected from the track at the bottom of the sphere.
+  const bounce=c.createLinearGradient(0,r*.3,0,r)
+  disk(c,0,0,r,stops(bounce,['#ffffff00',probe.tint+'52','#090a148a']))
+  for(const {u,v,strength,vertical,cold} of probe.glints){
+    const a=u*r,b=v*r
+    const glow=c.createRadialGradient(a,b,0,a,b,r*.43)
+    c.globalAlpha=Math.min(1,strength)
+    disk(c,a,b,r*.43,stops(glow,['#fffcedbd','#fffcec40','#ffffff00']))
+    c.beginPath()
+    c.ellipse(a,b,r*.19,r*.073,vertical?Math.PI/2:0,0,TAU)
+    c.fillStyle=cold?'#e7faff':'#fff9de'
+    c.fill()
+  }
+  c.globalAlpha=Math.min(.94,.84*Math.max(0,(RADIUS-z)/(.047)))
+  disk(c,0,0,r,'#100611')
   c.restore()
 }
 
@@ -232,7 +248,8 @@ export function canvasWheel(canvas) {
     const x=ball.x*1000,y=ball.y*tilt*1000
     const z=1000*ball.z
     const r=1000*RADIUS
-    const dz=z-1000*laneHeight(track,Math.hypot(ball.x,ball.y))-r
+    const probe=lightAt(clock,ball,true)
+    const dz=probe.gap*1000
     c.save()
     if(ball.opening>=0&&z<r){
       const a=clock*track.omega+ball.opening*TAU/track.holes
@@ -243,13 +260,20 @@ export function canvasWheel(canvas) {
       c.clip('nonzero')
     }else{
       c.save()
-      c.translate(x+3,y+3)
+      const offset=.64*(r+dz)
+      c.translate(x-probe.dx*offset,y-tilt*probe.dy*offset)
       c.scale(1,.55)
-      c.globalAlpha=Math.max(.18,1-dz*.025)
+      c.globalAlpha=Math.max(.08,.62-dz*.018)
       disk(c,0,0,1.5*r,stops(c.createRadialGradient(0,0,0,0,0,1.5*r),['#120c20cc','#20092380','#160f2e00']))
       c.restore()
+      c.save()
+      c.translate(x,y)
+      c.scale(1,tilt)
+      c.globalAlpha=Math.max(0,1-dz/12)
+      disk(c,0,0,r,stops(c.createRadialGradient(0,0,0,0,0,r),['#090515d8','#18061269','#08041b00']))
+      c.restore()
     }
-    sphere(c,x,y-(r+dz)*.714,r,ball.inner)
+    sphere(c,x,y-(r+dz)*.714,r,ball,probe)
     c.restore()
   }
 }

@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os'
 import {server} from '../apps/api/server.ts'
 import {openStore} from '../packages/ledger/store.ts'
 import {play, initial, advance, score, GATE, CHOICE, OUT, RING, INSIDE, RULES} from '../apps/web/prism/game.js'
-import {trace,position} from '../apps/web/prism/wheel.js'
+import {lightAt} from '../apps/web/prism/ball-light.js'
+import {trace,position,readyBall} from '../apps/web/prism/wheel.js'
 import {HOLD,OUTER,INNER,roll,STEP,RADIUS,TAU} from '../apps/web/prism/physics.js'
 
 const out=RING.indexOf(OUT), star=RING.indexOf(GATE), selected=INSIDE.indexOf(CHOICE)
@@ -152,4 +153,36 @@ test('PRISM TIDE • 射出方位を1穴ずらしても同じ時間で隣に入�
     assert.equal(a.duration,b.duration)
   }
   assert.throws(()=>roll(OUTER,[0,NaN],0),/launch/)
+})
+
+test('PRISM TIDE • 照明は筐体に固定し、反射は位置に応じて移動する',()=>{
+  const left=Object.freeze(readyBall(Math.PI)),right=Object.freeze(readyBall(0))
+  const a=lightAt(0,left,true), b=lightAt(0,right,true)
+  assert.ok(a.dx>0 && b.dx<0)
+  // Moving the plate under a stationary ball must not spin the light sources.
+  const later=lightAt(.21,left,true)
+  assert.deepEqual(a.glints,later.glints)
+  assert.notEqual(a.py,later.py)
+  assert.deepEqual(lightAt(0,{...left,axis:[1,0,0]},true),a)
+  assert.notDeepEqual(a.glints,b.glints)
+  const up=lightAt(0,{...left,z:left.z+.012},true)
+  assert.ok(Math.abs(up.gap-a.gap-.012)<1e-10)
+  assert.notDeepEqual(a.glints,up.glints)
+  assert.deepEqual(a,lightAt(0,left,true))
+})
+
+test('PRISM TIDE • 内外のポケットと照明の遮蔽位置が一致し、軌道を変更しない',()=>{
+  for(const track of [OUTER,INNER]){
+    const inner=track===INNER, start=7.44
+    const input=[4.38,track.min+.08]
+    const shot={input,...roll(track,input,start)}
+    const frames=trace(shot,inner,start)!
+    const sample=Object.freeze(position(frames,shot.duration,inner))
+    const probe=lightAt(start+shot.duration,sample,true)
+    const a=(start+shot.duration)*track.omega+shot.hole*TAU/track.holes
+    assert.ok(Math.hypot(probe.px-track.orbit*Math.cos(a),probe.py-track.orbit*Math.sin(a))<1e-8)
+    assert.ok(probe.gap < -2*RADIUS)
+    assert.match(probe.tint,/^#[0-9a-f]{6}$/)
+    assert.deepEqual(position(frames,shot.duration,inner),sample)
+  }
 })

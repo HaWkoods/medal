@@ -1,4 +1,5 @@
 import { INNER, OUTER, TAU } from './physics.js'
+import { ballLighting,lightAt } from './ball-light.js'
 import { meshes } from './geometry.js'
 
 // One depth buffer for both rotating plates and the ball. The projection uses
@@ -43,10 +44,13 @@ flat in int surface;
 uniform float clock;
 uniform vec3 ball;
 uniform vec3 axis;
+uniform vec2 shadeDir;
 uniform float gold;
 uniform vec3 prize;
 uniform sampler2D marks;
 out vec4 result;
+
+${ballLighting}
 
 float soft(float offset,float width,float fade) {
   return 1.0-smoothstep(width,width+fade,abs(offset));
@@ -73,63 +77,59 @@ void main(){
   vec3 R=reflect(-V,N);
   vec3 L=normalize(vec3(-.45,-.3,.86));
   float facing=clamp(dot(N,V),0.,1.);
+  if(surface==3) {
+    result=vec4(lacquer(N,R,facing),1.);
+    return;
+  }
   float fresnel=pow(1.-facing,3.);
   float light=max(0.,dot(N,L));
   float radius=length(p.xy);
   float glow=specular(R,L,76.);
   vec3 reflection=studio(R);
   vec3 col=paint*(.66+.48*light);
-  if(surface==3) {
-    float seam=abs(dot(N,axis));
-    vec3 base=mix(vec3(1.,.122,.032),vec3(1.,.64,.038),gold);
-    base=mix(base,vec3(1.,.72,.23),.44*soft(seam-.43,.022,.032));
-    col=base*(.39+.48*light+.29*facing)+vec3(.09,.019,.012);
-    col+=vec3(1.,.6,.14)*pow(light,2.5)*.58;
-    col+=vec3(.75,.19,.015)*pow(max(0.,-N.z),3.);
-    col+=vec3(1.,.97,.88)*specular(R,normalize(vec3(-.25,.18,.94)),54.);
-    col+=reflection*.55+vec3(1.,1.,.96)*(glow+specular(R,normalize(vec3(.62,.22,.76)),210.)*.88);
-    col+=vec3(.88,.62,.27)*fresnel+vec3(.05,.01,.024)*max(0.,-N.z);
-    col*=.48+.52*smoothstep(-.025,.014,p.z);
-  } else {
-    if(surface==0) {
-      col+=reflection*.39+glow*.78+vec3(.12,.24,.36)*fresnel;
-      if(N.z>.85){
-        float edge=radius>.2?radius-.251:radius-.056;
-        col*=.76+.24*smoothstep(0.,.018,abs(edge));
-      }
-      col+=vec3(.12,.1,.08)*smoothstep(.028,.044,p.z);
-    } else if(surface==1) {
-      float bands=soft(R.z-.62,.045,.12)+soft(R.z+.32,.038,.05);
-      col=paint*(.36+.30*light+.35*abs(R.z)+.42*bands+.27*fresnel);
-      col+=reflection*.43+glow*.82;
-    } else if(surface==2) {
-      float pulse=pow(.5+.5*cos(atan(p.y,p.x)*8.-clock*4.),4.);
-      col=paint*(.9+pulse*.32)+vec3(.4)*light*light;
-    } else if(surface==4) {
-      float s=radius>.29?(radius-.340)/.085:(radius-.156)/.054;
-      float edge=smoothstep(0.,.14,s)*(1.-smoothstep(.77,1.,s));
-      col=paint*(.67+.30*edge+.12*light);
-      float az=atan(p.y,p.x);
-      col+=vec3(.11,.08,.04)*pow(abs(cos(az*3.+.74)),10.);
-      col+=vec3(.24,.08,.01)*pow(max(0.,cos(az*4.+clock*1.64)),6.)*soft(s,.01,.34);
-      col+=vec3(.20,.31,.45)*soft(s-.95,.01,.048);
-      col+=vec3(.1,.13,.15)*(soft(s-.115,.005,.018)+soft(s-.86,.01,.015));
-      col+=reflection*.16;
-    } else if(surface==5) {
-      col=paint*(.62+.56*light)+vec3(.01,.015,.038);
-      col+=reflection*.13*smoothstep(-.02,0.,p.z);
+  if(surface==0) {
+    col+=reflection*.39+glow*.78+vec3(.12,.24,.36)*fresnel;
+    if(N.z>.85){
+      float edge=radius>.2?radius-.251:radius-.056;
+      col*=.76+.24*smoothstep(0.,.018,abs(edge));
     }
-    vec3 delta=ball-p;
-    vec2 dist=delta.xy-.38*L.xy*max(0.,delta.z);
-    float near=dot(dist,dist);
-    float penumbra=.00040+max(0.,delta.z-.023)*.012;
-    float shadow=(1.-smoothstep(.00009,penumbra*2.05,near))*
-                 (1.-smoothstep(.017,.089,delta.z))*smoothstep(-.005,.012,delta.z);
-    col*=1.-.67*shadow;
-    if(prize.z>0.){
-      float d=length(p.xy-prize.xy);
-      col+=vec3(1.,.82,.21)*(.66*soft(d-prize.z,.001,.007)+.29*soft(d,.03,.026));
-    }
+    col+=vec3(.12,.1,.08)*smoothstep(.028,.044,p.z);
+  } else if(surface==1) {
+    float bands=soft(R.z-.62,.045,.12)+soft(R.z+.32,.038,.05);
+    col=paint*(.36+.30*light+.35*abs(R.z)+.42*bands+.27*fresnel);
+    col+=reflection*.43+glow*.82;
+  } else if(surface==2) {
+    float pulse=pow(.5+.5*cos(atan(p.y,p.x)*8.-clock*4.),4.);
+    col=paint*(.9+pulse*.32)+vec3(.4)*light*light;
+  } else if(surface==4) {
+    float s=radius>.29?(radius-.340)/.085:(radius-.156)/.054;
+    float edge=smoothstep(0.,.14,s)*(1.-smoothstep(.77,1.,s));
+    col=paint*(.67+.30*edge+.12*light);
+    float az=atan(p.y,p.x);
+    col+=vec3(.11,.08,.04)*pow(abs(cos(az*3.+.74)),10.);
+    col+=vec3(.24,.08,.01)*pow(max(0.,cos(az*4.+clock*1.64)),6.)*soft(s,.01,.34);
+    col+=vec3(.20,.31,.45)*soft(s-.95,.01,.048);
+    col+=vec3(.1,.13,.15)*(soft(s-.115,.005,.018)+soft(s-.86,.01,.015));
+    col+=reflection*.16;
+  } else if(surface==5) {
+    col=paint*(.62+.56*light)+vec3(.01,.015,.038);
+    col+=reflection*.13*smoothstep(-.02,0.,p.z);
+  }
+  vec3 delta=ball-p;
+  vec2 dist=delta.xy-.64*shadeDir*max(0.,delta.z);
+  float near=dot(dist,dist);
+  float penumbra=.00040+max(0.,delta.z-.023)*.012;
+  float shadow=(1.-smoothstep(.00009,penumbra*2.05,near))*
+               (1.-smoothstep(.017,.089,delta.z))*smoothstep(-.005,.012,delta.z);
+  // Contact darkening stays at the nearest surface when the cast shadow
+  // shifts. Both vanish naturally as the ball lifts away.
+  float contact=(1.-smoothstep(.023,.036,length(delta)))*smoothstep(.0,.022,dot(delta,N));
+  col*=1.-.35*shadow;
+  col*=1.-.85*contact;
+  col+=mix(vec3(.23,.034,.009),vec3(.28,.134,.006),gold)*contact*(1.-.74*contact);
+  if(prize.z>0.){
+    float d=length(p.xy-prize.xy);
+    col+=vec3(1.,.82,.21)*(.66*soft(d-prize.z,.001,.007)+.29*soft(d,.03,.026));
   }
   result=vec4(col,1.);
 }`
@@ -174,6 +174,7 @@ function pipeline(gl) {
   const loc=name=>gl.getUniformLocation(program,name)
   const screen=loc('screen'),pan=loc('pan'),rotation=loc('rotation'),shift=loc('shift'),time=loc('clock')
   const center=loc('ball'),axis=loc('axis'),gold=loc('gold'),prize=loc('prize')
+  const direction=loc('shadeDir'),mouth=loc('mouthAndGap')
   const upload=compact=>meshes(compact).map(vertices=>{
     const vao=gl.createVertexArray()
     gl.bindVertexArray(vao)
@@ -203,6 +204,12 @@ function pipeline(gl) {
     gl.uniform1f(time,clock)
     gl.uniform3f(shift,0,0,0)
     gl.uniform3f(center,ball?.x??0,ball?.y??0,ball?.z??-2)
+    if(ball){
+      const {dx,dy,px,py,gap}=lightAt(clock,ball)
+      gl.uniform1f(gold,ball.inner?1:0)
+      gl.uniform2f(direction,dx,dy)
+      gl.uniform3f(mouth,px,py,gap)
+    }
     if(winner) {
       const track=winner.inner?INNER:OUTER
       const angle=track.omega*clock+TAU*winner.hole/track.holes
@@ -219,7 +226,6 @@ function pipeline(gl) {
     if(ball){
       gl.uniform3f(shift,ball.x,ball.y,ball.z)
       gl.uniform3fv(axis,ball.axis??[0,0,1])
-      gl.uniform1f(gold,ball.inner?1:0)
       render(3,0)
     }
   }
