@@ -4,7 +4,7 @@ import { RING, INSIDE } from './game.js'
 // Mesh positions use the solver's coordinates in metres. Surface IDs correspond
 // to moulded resin, polished trim, lamps, ball, ceramic lane and pocket interior.
 const RESIN=0, METAL=1, LAMP=2, BALL=3, CERAMIC=4, WELL=5
-const enamel=[0xff2445,0xffb00b,0x03cc85,0x1476ff,0xff43b9,0x24263c,0xffc427,0x27dbf2]
+export const enamel=[0xff2445,0xffb00b,0x03cc85,0x1476ff,0xff43b9,0x24263c,0xffc427,0x27dbf2]
 const navy=0x073158, ink=0x08162f, brass=0xffc354, pearl=0xb2d7ed, ice=0x59f3ff
 const top=[0,0,1]
 const normal=(a,r,z)=>[r*Math.cos(a),r*Math.sin(a),z]

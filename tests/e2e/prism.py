@@ -6,6 +6,57 @@ import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
+def check_ball_light(page):
+    # Sample only the central 90% of the projected radius. A different floor
+    # colour or a spinning band must not be sufficient to pass this test.
+    probes=page.evaluate("""async()=>{
+      const {readyBall}=await import('/prism/wheel.js')
+      const {webglWheel}=await import('/prism/renderer.js')
+      const {canvasWheel}=await import('/prism/fallback.js')
+      const {RADIUS}=await import('/prism/physics.js')
+      function compare(webgl){
+        const el=document.createElement('canvas')
+        el.style.cssText='position:fixed;left:-1000px;width:560px;height:440px'
+        el.dataset.view='follow'
+        document.body.appendChild(el)
+        const draw=(webgl?webglWheel:canvasWheel)(el)
+        const ctx=el.getContext(webgl?'webgl2':'2d')
+        function sample(angle){
+          const b=readyBall(angle)
+          draw(0,b,null)
+          const w=el.width,h=el.height
+          const s=webgl?2*Math.min(w/1.005,h/.732):Math.min(w/949,h/728)*1000
+          const k=1-(.795601*b.y+.606*b.z)/1.6,plane=1-.795601*b.y/1.6
+          const x=w/2+s*(webgl?b.x/k-b.x/plane:b.x)
+          const y=h/2+s*(webgl?(-.606*b.y+.795601*b.z)/k+.606*b.y/plane:
+            .70*b.y-.019-.714*RADIUS*Math.hypot(1,.19))
+          const r=s*RADIUS/(webgl?k:1)
+          const a=Math.floor(x-r),d=Math.floor(y-r),n=Math.ceil(2*r)+1
+          const data=webgl?new Uint8Array(n*n*4):ctx.getImageData(a,d,n,n).data
+          if(webgl)ctx.readPixels(a,d,n,n,ctx.RGBA,ctx.UNSIGNED_BYTE,data)
+          let total=0,wx=0
+          for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+            const u=(a+i+.5-x)/r,v=(d+j+.5-y)/r
+            if(u*u+v*v>.81)continue
+            const k=4*(j*n+i)
+            const weight=Math.max(0,Math.min(data[k],data[k+1],data[k+2])-115)
+            total+=weight
+            wx+=u*weight
+          }
+          if(!total)throw Error('missing specular highlight')
+          return wx/total
+        }
+        const probe=[sample(Math.PI),sample(0),sample(Math.PI)]
+        el.remove()
+        return probe
+      }
+      return [compare(true),compare(false)]
+    }""")
+    for renderer, (left,right,repeat) in zip(('WebGL 2','Canvas'),probes):
+        print('PRISM highlight x / radius',renderer,left,right,repeat,flush=True)
+        assert left-right>.08 and abs(left-repeat)<.005, renderer
+
+
 def check(browser, url):
     ctx = browser.new_context(viewport={'width': 1440, 'height': 900}, locale='ja-JP')
     page = ctx.new_page()
@@ -43,6 +94,7 @@ def check(browser, url):
         }"""), (w,h)
     page.click('#expand')
     expect(page.locator('#wheel')).to_have_attribute('data-renderer','webgl2')
+    check_ball_light(page)
     page.click('#speed')
     page.click('#start')
     expect(page.locator('#read')).to_contain_text('抽選中')
