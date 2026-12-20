@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>ポケット｜PRISM TIDE</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="labels.css">
+  <link rel="stylesheet" href="studio.css">
+</head>
+<body>
+  <header>
+    <div class="brand" lang="en">
+      <svg class="prism" viewBox="0 0 40 38" aria-hidden="true">
+        <path fill="#63eefc" d="M18 2 1 32l15-9z"/><path fill="#4695ff" d="M21 2l-2 21 18 8z"/>
+        <path fill="#975fff" d="M4 34h30l-17-8z"/><path fill="#fff" d="M32 0l1.6 5.1 5 1.6-5 1.5L32 13l-1.5-4.8L26 6.7l4.5-1.6z"/>
+      </svg>
+      <div>PRISM <span>TIDE</span><small>PARTS STUDIO</small></div>
+    </div>
+    <h1>ポケット</h1>
+    <div class="header-actions">
+      <button id="reset" title="初期表示に戻す" aria-label="初期表示に戻す">
+        <svg viewBox="0 0 24 24"><path d="M4 9a8.5 8.5 0 1 1 .9 8M4 3v6h6"/></svg><span>リセット</span>
+      </button>
+      <button id="full" title="全画面" aria-label="全画面">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <canvas id="part" tabindex="0" aria-label="ポケットの立体模型。矢印キーで回転、プラスとマイナスで拡大縮小" aria-describedby="hint"></canvas>
+    <div class="mode" role="group" aria-label="表示する範囲">
+      <button data-count="1" aria-pressed="false">単体</button>
+      <button data-count="3" aria-pressed="true">3連</button>
+      <button data-count="24" aria-pressed="false">全周</button>
+    </div>
+    <dl aria-label="仮の寸法">
+      <div><dt>内径</dt><dd>62 <small>mm</small></dd></div>
+      <div><dt>縁の丸み</dt><dd>R6.8 <small>mm</small></dd></div>
+      <div><dt>仕切り高</dt><dd>27 <small>mm</small></dd></div>
+    </dl>
+    <div class="zoom" role="group" aria-label="拡大・縮小">
+      <button id="plus" title="拡大" aria-label="拡大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button id="scale" title="等倍に戻す" aria-label="等倍に戻す">100%</button>
+      <button id="minus" title="縮小" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+    <div id="error" hidden role="alert"></div>
+  </main>
+  <footer>
+    <div class="panel">
+      <button id="turn" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M5 7C3 8 1 9 1 12c0 4 6 6 11 6s11-2 11-6c0-3-3-5-7-6M17 2l-4 4 4 4"/></svg>
+        <span>自動回転</span>
+      </button>
+      <div class="lamp">
+        <label for="angle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.3 2.3m11.4 11.4L20 20M4 20l2.3-2.3M17.7 6.3 20 4"/></svg><span>光源</span></label>
+        <input type="range" id="angle" min="-180" max="180" value="-46" aria-label="光源の方向">
+        <output for="angle" id="degrees">−46°</output>
+      </div>
+      <button id="ball" aria-pressed="false" title="直径46mmの球を置く">
+        <span class="dot"></span>比較球 <small>46 mm</small>
+      </button>
+    </div>
+    <p id="hint"><span>ドラッグで回転</span><i></i><span>ホイールで拡大・縮小</span></p>
+  </footer>
+  <script src="profile.js"></script>
+  <script src="studio.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>
