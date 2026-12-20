@@ -186,7 +186,8 @@ globalThis.PrismDeck=(()=>{
     lathe(metal,gold,[[454,48],[456,48.4],[459,47.6],[463,44],[465,41],[465.6,39]])
     lathe(metal,steel,[[465.8,36],[466,35],[466,33],[465.9,32]])
     lathe(lens,0x48eaff,[[466,24],[466,19],[465,18]])
-    lathe(enamel,navy,[[465,18],[465,10],[463,4],[458,0],[425,0]])
+    const bottom=fit.railLift?-fit.railLift:0
+    lathe(enamel,navy,[[465,18],[465,10],[463,4+bottom],[458,bottom],[425,bottom]])
     for(let k=0;k<spec.lamps;k++){
       const a=tau*k/spec.lamps
       const pos=xy(445,a),key=k%4===0,r=key?6.4:4.35,n=compact?8:16
@@ -197,7 +198,7 @@ globalThis.PrismDeck=(()=>{
     end('rail')
     // Reuse the moulding from part 01 with the specified crown profile.
     if(globalThis.PrismPocket){
-      const pocket=PrismPocket.build(24,false,compact,fit.pocketHeight)
+      const pocket=PrismPocket.build(24,false,compact,fit.pocketHeight,fit)
       const offset=cursor/11
       const body=pocket.vertices.subarray(0,-4*11)
       if(cursor+body.length>v.length)v=grow(v,cursor+body.length)

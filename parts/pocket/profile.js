@@ -92,7 +92,7 @@ globalThis.PrismPocket = (()=>{
     return rows
   }
 
-  function build(count=3,withBall=false,compact=false,profile=height) {
+  function build(count=3,withBall=false,compact=false,profile=height,fit={}) {
     if(![1,3,24].includes(count))throw RangeError('sector count')
     const steps=compact?(count===24?8:20):(count===24?14:48)
     const rows=tile(steps,compact,profile)
@@ -107,6 +107,7 @@ globalThis.PrismPocket = (()=>{
       const a=k*pitch, s=sin(a),c=cos(a)
       const rot=([x,y,z])=>[c*x+s*y,c*y-s*x,z]
       const paint=rgb(palette[(k+24)%palette.length])
+      const shell=fit.collar?paint.map(v=>.55*v):paint
       const width=rows[0].length
       let last
       rows.forEach((row,j)=>{
@@ -115,7 +116,7 @@ globalThis.PrismPocket = (()=>{
         row.forEach(([x,y,z,w],i)=>{
           const tangent=sub(row[(i+1)%width],row[(i+width-1)%width])
           const n=normal(tangent,sub(next[i],prev[i]))
-          vertex(rot([x,y+orbit,z]),rot(n),paint,0,w)
+          vertex(rot([x,y+orbit,z]),rot(n),shell,0,w)
           if(j){
             const q=(i+1)%width
             connect(last+i,last+q,start+q,start+i)
@@ -123,6 +124,9 @@ globalThis.PrismPocket = (()=>{
         })
         last=start
       })
+      // Each U-shaped moulding rotates with its own, open-ended sector.
+      if(fit.collar)fit.collar(compact,(p,n,light,ao,trim)=>
+        vertex(rot(p),rot(n),paint.map(channel=>mix(channel*light,1,trim)),12,ao),connect)
       // Brushed back strip, separation line and a pair of recessed fasteners.
       const strip=(lo,hi,z,m,tone,range=half-.010)=>{
         let prev
@@ -135,11 +139,12 @@ globalThis.PrismPocket = (()=>{
           prev=start
         }
       }
-      strip(253,258.4,18.19,1,rgb(0x233248),.077)
-      strip(253.5,257.9,18.28,2,rgb(0x93b2ca),.077)
-      strip(255.4,256.1,18.32,1,rgb(0x274668),.077)
+      const rise=fit.stripRise??0
+      strip(253,258.4,18.19+rise,1,rgb(0x233248),.077)
+      strip(253.5,257.9,18.28+rise,2,rgb(0x93b2ca),.077)
+      strip(255.4,256.1,18.32+rise,1,rgb(0x274668),.077)
       for(const side of [-1,1]){
-        const x=side*16.1,y=255.1,z=18.32
+        const x=side*16.1,y=255.1,z=18.32+rise
         revolve([[2.2,z],[1.94,z+.34],[1.72,z+.43],[.94,z+.43],[.84,z+.22]],
           2,rgb(0xabb9c7),count===24?10:24,p=>rot([x+p[0],y+p[1],p[2]]),rot)
         revolve([[.91,z+.24],[.01,z+.24]],1,rgb(0x142538),6,p=>rot([x+p[0],y+p[1],p[2]]),rot)

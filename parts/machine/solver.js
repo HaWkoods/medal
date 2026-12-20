@@ -5,16 +5,15 @@ globalThis.PrismRoll=(()=>{
   'use strict'
   const {sin,cos,hypot,abs,max,min,round,sqrt,atan2,PI}=Math
   const R=23,tau=2*PI,g=9810,step=1/480,limit=20
-  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,zero:318,wall:425,hub:244.7,
-    motor:.41,drag:.14,low:1240,high:1720,dir:-1})
-  const inner=Object.freeze({holes:6,orbit:115,throat:36,lo:156,zero:156,wall:210,hub:56,
+  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,zero:258,slope:.23,railLift:18,wall:425,hub:244.7,
+    motor:.41,drag:.11,low:1240,high:1720,dir:-1})
+  const inner=Object.freeze({holes:6,orbit:115,throat:36,lo:156,zero:156,slope:.19,wall:210,hub:56,
     motor:-.54,drag:.30,low:850,high:1110,dir:1})
   const track=inside=>inside?inner:outer
   const mod=(i,n)=>(i%n+n)%n
-  const k=.19,norm=1/hypot(1,k)
-  const lane=(r,inside=false)=>k*(r-track(inside).zero)
+  const lane=(r,inside=false)=>track(inside).slope*(r-track(inside).zero)
   function release(inside,azimuth=1.01){
-    const ring=track(inside),r=ring.wall-R-4
+    const ring=track(inside),r=ring.wall-R-4,norm=1/hypot(1,ring.slope)
     return {x:r*sin(azimuth),y:r*cos(azimuth),z:lane(r,inside)+R/norm,
       ax:.6,ay:0,az:.8,t:0,speed:0,impact:0,kind:''}
   }
@@ -23,16 +22,17 @@ globalThis.PrismRoll=(()=>{
     const ring=track(inside),{motor,drag,holes,orbit,lo,hub,throat}=ring
     if(!Number.isFinite(azimuth+speed+phase)||speed<ring.low||speed>ring.high||
       (dt!==step&&dt!==step/2))throw RangeError('launch')
+    const k=ring.slope,norm=1/hypot(1,k)
     const pitch=tau/holes,frames=[],scratch={}
     const start=release(inside,azimuth),v0=ring.dir*speed
     let {x,y,z,ax,ay,az}=start
     let u=v0*cos(azimuth),v=-v0*sin(azimuth),w=0
     let wx=v0*sin(azimuth)*norm/R,wy=v0*cos(azimuth)*norm/R,wz=v0*k*norm/R
-    let impact=0,kind='',hole=-1,depth=0
+    let onRim=false,impact=0,kind='',hole=-1,depth=0
     const damp=Math.exp(-drag*dt),halfDamp=Math.exp(-drag*dt/2)
     function sample(t){
-      frames.push({x,y,z,t,ax,ay,az,speed:sqrt(u*u+v*v+w*w),impact,kind})
-      impact=0;kind=''
+      frames.push({x,y,z,t,ax,ay,az,speed:sqrt(u*u+v*v+w*w),impact,kind,onRim})
+      impact=0;kind='';onRim=false
     }
     // Coulomb-limited tangential impulse, inertia 2/5 m R². Measure the
     // surface velocity at the actual contact point on the moving insert.
@@ -47,7 +47,8 @@ globalThis.PrismRoll=(()=>{
       const force=-normal*(normal < -85?1+bounce:1)
       const dx=a-normal*nx,dy=b-normal*ny,dz=c-normal*nz
       const slip=sqrt(dx*dx+dy*dy+dz*dz)
-      const friction=slip>0?min(2/7,(material==="divider"?.15:.205)*force/slip):0
+      const mu=material==='divider'?.10:!inside&&material==='lip'?.12:.205
+      const friction=slip>0?min(2/7,mu*force/slip):0
       u+=force*nx-dx*friction;v+=force*ny-dy*friction;w+=force*nz-dz*friction
       const torque=2.5*friction/R
       wx+=(ny*dz-nz*dy)*torque;wy+=(nz*dx-nx*dz)*torque;wz+=(nx*dy-ny*dx)*torque
@@ -77,14 +78,15 @@ globalThis.PrismRoll=(()=>{
       if(!q)return
       const d=sqrt(q.d2)
       if(d<1e-9)throw Error('Degenerate contact')
-      const side=abs(X-q.x)>24 && z-q.z>7
+      const side=q.collar
+      if(side&&q.z>.55*d)onRim=true
       const tube=z<-5&&abs(q.z)<5
       hit((c*q.x+s*q.y)/d,(c*q.y-s*q.x)/d,q.z/d,R-d,motor,
-        tube?.32:side?.62:.60,tube?'tube':side?'divider':'lip')
+        tube?.32:side?.83:.76,tube?'tube':side?'divider':'lip')
     }
     function plates(t){
       const r=sqrt(x*x+y*y)
-      if(r>lo+R||z>(inside?R+.4:R+27))return
+      if(r>lo+R||z>(inside?R+.4:R+35))return
       const base=phase+motor*t,unit=(atan2(x,y)-base)/pitch
       const index=round(unit),a=base+index*pitch
       const dx=x-orbit*sin(a),dy=y-orbit*cos(a),d=hypot(dx,dy)

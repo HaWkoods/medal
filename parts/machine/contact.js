@@ -54,7 +54,7 @@ globalThis.PrismContact=(()=>{
       if(e.i*(x-e.a)+e.j*(y-e.b)+e.k*(z-e.c)<0){inside=false;break}
     }
     if(inside){
-      q.d2=d*d
+      q.collar=t.collar;q.d2=d*d
       q.x=d*nx;q.y=d*ny;q.z=d*nz
       return
     }
@@ -62,7 +62,7 @@ globalThis.PrismContact=(()=>{
       const e=edges[i],a=x-e.a,b=y-e.b,c=z-e.c
       const f=max(0,min(1,(a*e.x+b*e.y+c*e.z)*e.inv))
       const u=a-f*e.x,v=b-f*e.y,w=c-f*e.z,dist=u*u+v*v+w*w
-      if(dist<q.d2){q.d2=dist;q.x=u;q.y=v;q.z=w}
+      if(dist<q.d2){q.collar=t.collar;q.d2=dist;q.x=u;q.y=v;q.z=w}
     }
   }
   function visit(node,x,y,z,q){
@@ -83,10 +83,13 @@ globalThis.PrismContact=(()=>{
     const point=i=>[v[i],v[i+1],v[i+2]]
     // One moulding centred on +Y. Omit backing, screws and cosmetic floor.
     for(let i=start;i<start+count;i+=3){
-      const j=indices[i]*11
-      if(v[j+9]!==0||v[j+1]<=0||abs(v[j])>v[j+1]*Math.tan(Math.PI/24))continue
-      const t=triangle(point(j),point(indices[i+1]*11),point(indices[i+2]*11))
-      if(t)list.push(t)
+      const j=indices[i]*11,k=indices[i+1]*11,l=indices[i+2]*11
+      const collar=v[j+9]===12
+      if(!collar&&v[j+9]!==0)continue
+      const cx=v[j]+v[k]+v[l],cy=v[j+1]+v[k+1]+v[l+1]
+      if(cy<=0||abs(cx)>cy*Math.tan(Math.PI/24)+1e-5)continue
+      const t=triangle(point(j),point(k),point(l))
+      if(t){t.collar=collar;list.push(t)}
     }
     if(!list.length)throw Error('Missing pocket geometry')
     const root=tree(list)

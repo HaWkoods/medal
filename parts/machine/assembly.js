@@ -4,26 +4,91 @@ globalThis.PrismMachine=(()=>{
   'use strict'
   const {min,max,sin,cos,atan2,hypot,PI}=Math
   const track=PrismRoll.track,outer=track(false),inner=track(true)
-  const outerSpeed=1670
+  const outerSpeed=1420
   const smooth=t=>{const u=min(1,max(0,t));return u*u*(3-2*u)}
-  // The two halves of a rib meet across the sector seam. Give the ball a
-  // low leading edge, a rounded saddle beside the mouth and a higher back.
   function pocketHeight(x,y){
-    const half=PI/outer.holes,r=hypot(x,y+outer.orbit)
-    const inset=(y+outer.orbit)*sin(half)-Math.abs(x)*cos(half)
-    const bed=1.6+16.4*smooth((303-r)/36)
-    const crown=3.5+17.5*smooth((311-r)/41)
-    const cheek=1-smooth((inset-2.25)/16)
-    return bed+(crown-bed)*cheek
+    const r=hypot(x,y+outer.orbit)
+    // A short ramp from the fixed lane into the open end of each U.
+    // Drop the ramp towards the seams to expose the two rounded tips.
+    const gate=1-.88*smooth((Math.abs(x)-21)/21)
+    const back=31*smooth((289-r)/29)
+    const base=1.6,rise=13.5,gap=.9
+    const grade=(PrismRoll.lane(outer.lo)-(base+rise+gap))/(350-328)
+    const front=rise*smooth((r-306)/22)+max(0,r-328)*grade
+    return base+back+front*gate
   }
-  const fit=Object.freeze({lane:PrismRoll.lane,pocketHeight,guard:45})
+  // The arc is tangent to the two radial seams. Each leg contributes half
+  // of one rounded divider, so adjacent legs form one convex crest.
+  function collar(compact,vertex,connect){
+    const arm=compact?5:9,arch=compact?18:32,cap=compact?6:10
+    const path=[],outline=[],outside=[]
+    const tip=17.5,side=20.5,rear=28,reach=21,width=17
+    const half=PI/outer.holes,turn=PI/2-half
+    const radius=outer.orbit*sin(half)
+    const leg=(reach+radius*sin(half))/cos(half)
+    const wide=radius-outer.throat
+    for(let j=-arm;j<=arch+arm;j++){
+      const a=turn*(min(arch,max(0,j))/arch*2-1)
+      const s=sin(a),c=cos(a),t=max(0,-j,j-arch)/arm
+      const x=s*radius+Math.sign(s)*sin(half)*leg*t
+      const y=outer.orbit-c*radius+cos(half)*leg*t
+      const blend=smooth((c-sin(half))/(1-sin(half)))
+      const w=wide+(8-wide)*blend+(width-wide)*smooth(t)
+      const z=side+(rear-side)*blend+(tip-side)*t
+      path.push({x,y,w,z,nx:-s,ny:c})
+      if(!t){
+        const edge=cos(turn-Math.abs(a))
+        // Avoid intersecting the adjacent arc on the two radial seams.
+        const margin=(radius-1e-5)/edge-radius
+        outside.push({x,y,w:max(0,min(w,margin)),z,nx:s,ny:-c})
+      }
+    }
+    for(const sign of [1,-1]){
+      const p=sign===1?path.at(-1):path[0]
+      for(let i=0;i<=cap;i++){
+        const a=half-PI/2*(sign>0?i:cap-i)/cap
+        outline.push({...p,nx:sign*sin(a),ny:cos(a)})
+      }
+      if(sign===1)outline.push(...path.slice(1,-1).reverse())
+    }
+    // Extruded flank, radiused shoulder and the rounded top. Both rendering
+    // and contact detection use these vertices, including the curved tips.
+    const bands=compact?6:10
+    for(const line of [outline,outside]){
+      let previous
+      const length=line.length
+      for(let j=-2;j<=bands;j++){
+        const a=max(0,j)*PI/(2*bands),u=j===bands?0:cos(a),v=sin(a)
+        const strip=line.map(({x,y,w,z,nx,ny})=>{
+          const h=min(w*.78,z*.65)
+          const high=j===-2?-5:j===-1?1:z-h*(1-v)
+          return [x+nx*w*u,y+ny*w*u,high]
+        })
+        const current=line.map(({w,z,nx,ny},i)=>{
+          const p=strip[i],l=strip[max(0,i-1)],r=strip[min(length-1,i+1)]
+          const tx=r[0]-l[0],ty=r[1]-l[1],tz=r[2]-l[2]
+          const h=min(w*.78,z*.65)
+          const dx=-w*v*nx,dy=-w*v*ny,dz=h*u
+          const X=ty*dz-tz*dy,Y=tz*dx-tx*dz,Z=tx*dy-ty*dx
+          const len=hypot(X,Y,Z)
+          const normal=len>1e-7?[X/len,Y/len,Z/len]:[0,0,1]
+          return vertex(p,normal,1.06+.15*v,j<0?.52:.86+.14*v,j===bands/2?.32:0)
+        })
+        if(previous)for(let i=1;i<length;i++)
+          connect(previous[i-1],previous[i],current[i],current[i-1])
+        previous=current
+      }
+    }
+  }
+  const fit=Object.freeze({lane:PrismRoll.lane,pocketHeight,collar,
+    guard:57,stripRise:14.6,railLift:outer.railLift})
   const views=Object.freeze({full:[-.13,.64],overhead:[0,PI/2],follow:[-.08,.93]})
   function camera(s,mode){
     const [yaw,tilt]=views[mode]
     Object.assign(s,{yaw,tilt,mode,zoom:1})
   }
   function initial(){
-    const s={inside:false,speed:outerSpeed,rate:1,angle:-PI/3,spin:0,led:true,pockets:true,
+    const s={railLift:outer.railLift,inside:false,speed:outerSpeed,rate:1,angle:-PI/3,spin:0,led:true,pockets:true,
       ball:true,shot:null,previousView:null,offset:0,t:0,duration:0,status:'ready'}
     camera(s,'full')
     return s
@@ -89,14 +154,16 @@ globalThis.PrismMachine=(()=>{
     const index=winner>=0?winner:Math.round((atan2(x,y)-rotorAngle)/pitch)
     const theta=rotorAngle+index*pitch
     const ox=ring.orbit*sin(theta),oy=ring.orbit*cos(theta)
-    const z0=max(0,PrismRoll.lane(hypot(x,y),inside))
+    const r=hypot(x,y)
+    const z0=r>=ring.lo?PrismRoll.lane(r,inside):inside?0:
+      pocketHeight(x*cos(theta)-y*sin(theta),x*sin(theta)+y*cos(theta)-ring.orbit)
     const opening=[ox,oy,z-23-z0]
     const mark=winner<0?[0,0,0]:[ox,oy,inside?38.6:36.3]
     const out=DeckStudio.frame(s,w,h)
     if(s.mode==='follow'){
       // A horizontal dolly with fixed heading. Preserve the vertical motion
       // of the ball, even when its centre goes below the lip of the pocket.
-      out.target=[x*.97,y*.97,12]
+      out.target=[x*.97,y*.97,inside?12:21]
       out.view[2]=3.55*max(107,108*h/w)
       out.pan=-.056
     }

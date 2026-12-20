@@ -54,7 +54,7 @@ vec3 floorImage(vec3 R){
   float orbit=gold?.115:.305;
   float radius=gold?.0385:.0378;
   float rim=gold?.156:.351;
-  float z=.19*max(0.,length(P.xy)-(gold?.156:${f(PrismRoll.track(false).zero/1000)}));
+  float z=(gold?.19:${f(PrismRoll.track(false).slope)})*max(0.,length(P.xy)-(gold?.156:${f(PrismRoll.track(false).zero/1000)}));
   float t=clamp((P.z-z)/max(.08,-R.z),0.,.21);
   vec2 hit=P.xy+t*R.xy;
   float r=length(hit);
@@ -79,7 +79,7 @@ vec3 rimImage(vec3 R,float blur) {
   vec2 hit=P.xy+ray*t;
   float arc=atan(hit.y,hit.x)*15.27887454;
   float offset=abs(fract(arc+.5)-.5)*.02913;
-  float miss=abs((.048-P.z)*horizontal-R.z*t);
+  float miss=abs((${f((48+PrismRoll.track(false).railLift)/1000)}-P.z)*horizontal-R.z*t);
   float spread=.005+t*(.046+blur*.26);
   float bulb=1.-smoothstep(.002,spread+.003,length(vec2(offset,miss)));
   float band=1.-smoothstep(0.,spread*1.7,miss);

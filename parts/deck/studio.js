@@ -13,7 +13,7 @@ globalThis.DeckStudio=(()=>{
     const light=axes(s.angle-s.spin,.87)
     const ball=PrismDeck.gauge(a)
     const rise=layers?82:0
-    const shifts={base:[0,0,0],bed:[0,0,rise],rail:[0,0,rise*(s.pockets?3.25:2.4)],
+    const shifts={base:[0,0,0],bed:[0,0,rise],rail:[0,0,rise*(s.pockets?3.25:2.4)+(s.railLift||0)],
       pockets:[0,0,rise*2.15],ball:[ball[0],ball[1],ball[2]+rise],floor:[0,0,0]}
     const target=lane?[368*sin(a),368*cos(a),16]:[0,0,layers?(s.pockets?120:84):-4]
     const f=3.55,aspect=w/h
@@ -92,12 +92,13 @@ void main(){
   float w=view.z-d.z;
   gl_Position=material==4.?vec4(sign(position.xy),.999999,1.):
       vec4(d.xy*view.xy+vec2(0.,pan*w),w-18.,w);
-  n=rotary(normal); tone=color; mat=int(material); ao=ambient;
+  n=rotary(normal); tone=color; mat=material==12.?0:int(material); ao=ambient;
 }`
   const fragment=common+`
 precision highp sampler2DShadow;
 uniform sampler2DShadow shade;
 uniform vec3 ball,screen,mark;
+uniform float railLift;
 uniform bool gold;
 uniform bool compact;
 in vec3 p,n,tone;
@@ -285,7 +286,7 @@ void main(){
         float u=dot(R.xy,p.xy);
         float reach=(sqrt(max(0.,u*u+(425.*425.-r*r)*xy2))-u)/xy2;
         vec3 hit=p+reach*R;
-        float hz=hit.z-shift.z;
+        float hz=hit.z-shift.z-railLift;
         float ha=atan(hit.x,hit.y);
         float b=exp(-abs(hz-44.)*.070);
         float f=smoothstep(14.,22.,hz)*(1.-smoothstep(45.,56.,hz));
@@ -331,7 +332,7 @@ void main(){
       gl.linkProgram(id)
       if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id))
       const resources=['pan','shift','target','extent','light','view','eye','ball','screen','compact',
-        'phase','mark','gold','axis','opening','rotorAngle']
+        'phase','mark','railLift','gold','axis','opening','rotorAngle']
       return {id,...Object.fromEntries(resources.map(name=>[name,gl.getUniformLocation(id,name)]))}
     }
     const shadow=program(depthVertex,depthFragment),main=program(vertex,fragment)
@@ -434,6 +435,7 @@ void main(){
         gl.uniform3fv(main.mark,params.mark)
         gl.uniform1i(main.gold,state.inside?1:0)
       }
+      gl.uniform1f(main.railLift,state.railLift||0)
       gl.uniform3fv(main.ball,params.ball)
       gl.uniform3f(main.screen,w,h,state.spin)
       gl.uniform1i(main.compact,compact?1:0)

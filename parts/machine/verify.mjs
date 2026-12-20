@@ -8,19 +8,43 @@ import './lacquer.js'
 import './assembly.js'
 
 // An opening moves with the carrier. Follow one continuous visit until the
-// projection of the centre leaves the bore. Do not count hovering overhead.
+// projection of the centre leaves the bore. Distinguish a flyover from
+// a bowl contact followed by a measurable climb or a deep escape.
 export function inspect(shot){
   const {inside,phase,azimuth}=shot.input
-  const {holes,motor,orbit,throat}=PrismRoll.track(inside)
+  const {holes,motor,orbit,throat,lo}=PrismRoll.track(inside)
   const tau=2*Math.PI,pitch=tau/holes,visits=[]
   let visit=null,advance=0,theta=azimuth,contact=false,back=false
+  let entry,firstHit,previous=shot.frames[0],bounces=0,rimTime=0
+  let strikeAt=-Infinity,descending=false,trough=null,peak=previous.z
   for(const f of shot.frames){
     const angle=Math.atan2(f.x,f.y)
     advance+=(angle-theta+3*Math.PI)%tau-Math.PI
     theta=angle
     const hit=f.kind==='divider'||f.kind==='lip'
-    if(hit)contact=true
+    if(hit){
+      contact=true
+      firstHit??=f.t
+      strikeAt=f.t
+    }
     const r=Math.hypot(f.x,f.y)
+    if(r<=lo)entry??=f.t
+    if(f.onRim)rimTime+=f.t-previous.t
+    // Count a trough near a real impulse, allowing for hits on either
+    // half-step. Require 3 mm of descent and lift to reject contact chatter.
+    peak=Math.max(peak,f.z)
+    if(f.z<previous.z&&peak-f.z>=3)descending=true
+    if(descending&&f.z>previous.z){
+      trough=previous
+      descending=false
+    }
+    if(trough&&f.t-trough.t>.09)trough=null
+    if(trough&&f.z-trough.z>=3){
+      if(trough.z>0&&Math.abs(strikeAt-trough.t)<=.012)bounces++
+      peak=f.z
+      trough=null
+    }
+    previous=f
     if(contact&&r>378)back=true
     if(Math.abs(r-orbit)>=throat){visit=null;continue}
     const base=phase+motor*f.t,i=Math.round((angle-base)/pitch)
@@ -28,21 +52,27 @@ export function inspect(shot){
     const d=Math.hypot(f.x-orbit*Math.sin(a),f.y-orbit*Math.cos(a))
     if(d>=throat){visit=null;continue}
     if(!visit||visit.id!==id){
-      visit={id,start:f.t,low:f.z,lowAt:f.t,riseTo:f.z,impact:0}
+      visit={id,start:f.t,low:f.z,lowAt:f.t,riseTo:f.z,impact:0,strike:0}
       visits.push(visit)
     }
     if(f.z<visit.low){
       visit.low=visit.riseTo=f.z
       visit.lowAt=f.t
     }
+    if(hit)visit.strike=Math.max(visit.strike,f.impact)
     if(hit&&f.z<=23)visit.impact=Math.max(visit.impact,f.impact)
     visit.riseTo=Math.max(visit.riseTo,f.z)
   }
   const exits=visits.slice(0,-1),last=exits.at(-1)
   const lifted=v=>v.low<=21&&v.impact>105&&v.riseTo>=26
   const delta=last?Math.abs(last.id-shot.hole):0
-  const adjacent=(delta===1||delta===holes-1)&&lifted(last)
+  const nearby=delta===1||delta===holes-1
+  const adjacent=nearby&&lifted(last)
+  const climb=v=>v.strike>105&&v.riseTo-v.low>=6
+  const transfer=nearby&&climb(last)
   return {visits,back,adjacent,escaped:exits.some(lifted),laps:Math.abs(advance)/tau,
+    approach:shot.duration-entry,fromHit:firstHit===undefined?null:shot.duration-firstHit,
+    bounces,rimTime,climbed:exits.some(climb),transfer,
     finish:shot.duration-visits[0].start}
 }
 
@@ -54,6 +84,7 @@ function compare(count){
   for(const inside of [false,true]){
     const {low,high,motor,holes,orbit,throat}=PrismRoll.track(inside)
     const results=[1/480,1/960].map(dt=>({dt,exits:0,escaped:0,adjacent:0,returns:0,
+      meanApproach:0,contacted:0,meanFromHit:0,meanBounces:0,multiple:0,climbed:0,transfer:0,meanRimTime:0,
       minTime:Infinity,maxTime:0,meanTime:0,meanLaps:0,underOne:0,meanFinish:0,histogram:Array(holes).fill(0)}))
     let complete=0,changed=0
     const start=performance.now()
@@ -74,6 +105,13 @@ function compare(count){
         if(m.escaped)r.escaped++
         if(m.adjacent)r.adjacent++
         if(m.back)r.returns++
+        if(m.climbed)r.climbed++
+        if(m.transfer)r.transfer++
+        if(m.bounces>=2)r.multiple++
+        r.meanBounces+=m.bounces
+        r.meanApproach+=m.approach
+        if(m.fromHit!==null){r.contacted++;r.meanFromHit+=m.fromHit}
+        r.meanRimTime+=m.rimTime
         if(m.laps<1)r.underOne++
         r.histogram[shot.hole]++
         r.minTime=Math.min(r.minTime,shot.duration)
@@ -84,6 +122,10 @@ function compare(count){
       })
     }
     for(const r of results){
+      r.meanBounces/=complete
+      r.meanApproach/=complete
+      r.meanFromHit=r.contacted?r.meanFromHit/r.contacted:null
+      r.meanRimTime/=complete
       r.meanTime/=complete
       r.meanLaps/=complete
       r.meanFinish/=complete
