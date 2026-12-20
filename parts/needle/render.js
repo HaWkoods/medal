@@ -2,7 +2,8 @@
 // A cached back plate and a separate path layer keep replay and resizing cheap.
 globalThis.NeedlePainter=canvas=>{
   'use strict'
-  const E=NeedleDrop,{step,tau,lines}=E
+  let E=NeedleDrop
+  const {step,tau,lines}=NeedleDrop
   const {PI,sin,cos,atan2,min,max,hypot}=Math,R=500
   const c=canvas.getContext('2d')
   const backing=document.createElement('canvas'),b=backing.getContext('2d')
@@ -12,6 +13,7 @@ globalThis.NeedlePainter=canvas=>{
   let key='',cached=null
   function resize(){
     const size=Math.max(1,Math.round(canvas.getBoundingClientRect().width*min(devicePixelRatio||1,2)))
+    if(canvas.width===size&&canvas.height===size)return
     for(const ctx of [b,c,g]){
       ctx.canvas.width=ctx.canvas.height=size
       ctx.setTransform(size/1000,0,0,size/1000,size/2,size/2)
@@ -52,7 +54,8 @@ globalThis.NeedlePainter=canvas=>{
   // Equal radial steps are equal arc lengths on these logarithmic spirals.
   // The same projection is used by the plate, pointer and moving bead.
   function spiral(ctx,i,start,end,move=false){
-    const steps=max(1,Math.ceil(Math.abs(end-start)*150))
+    // Subdivide more finely as the number of windings increases.
+    const steps=max(1,Math.ceil(Math.abs(end-start)*max(150,65*E.pitch)))
     if(move){
       const a=at(i,start)
       ctx.moveTo(a.x,a.y)
@@ -119,7 +122,7 @@ globalThis.NeedlePainter=canvas=>{
     line(b,lx-1.7,ly+1,lx+2,ly-1,'#142333',1.5)
     b.restore()
     const x=cos(a)*451,y=sin(a)*451
-    b.font='900 37px "Trebuchet MS",Arial,sans-serif'
+    b.font='900 '+min(44,37*100/E.settings.radius)+'px "Trebuchet MS",Arial,sans-serif'
     b.textAlign='center';b.textBaseline='middle'
     b.fillStyle='#02071480'
     if(!won&&!lit)b.fillText(String(i+1),x,y+4)
@@ -128,8 +131,9 @@ globalThis.NeedlePainter=canvas=>{
   }
   function rail(i,active,hint){
     const tint=active?'#54ffe0':hint?'#89f9ff':'#80b9d4'
+    const factor=min(1,2.6/E.arcScale)
     const stroke=(color,width)=>{
-      b.lineWidth=width;b.strokeStyle=color;b.stroke()
+      b.lineWidth=width*factor;b.strokeStyle=color;b.stroke()
     }
     b.save()
     b.beginPath();spiral(b,i,E.hub,E.rim,true)
@@ -137,13 +141,17 @@ globalThis.NeedlePainter=canvas=>{
       stroke('#17ffe81e',32)
       stroke('#26ffd543',17)
     }
-    stroke('#020a16',8.7)
+    if(active||hint){
+      stroke('#041422',max(11,7/factor))
+      stroke(tint,max(8,4.5/factor))
+    }else stroke('#020a16',8.7)
     stroke(active?'#3cfadf':hint?'#82ddff':'#59869f',5.6)
     stroke(active?'#dffffc':hint?'#b8f7ff':'#b3cfdf',2.5)
     for(const r of [.193,.816]){
       const p=at(i,r)
-      glow(b,p.x,p.y,22,active?'#4dfdebb0':'#47ccff4d')
-      b.beginPath();spiral(b,i,r-.009,r+.009,true)
+      glow(b,p.x,p.y,22*factor,active?'#4dfdebb0':'#47ccff4d')
+      const size=.014/E.arcScale
+      b.beginPath();spiral(b,i,r-size,r+size,true)
       stroke(tint,8);stroke('#e8ffff',3)
     }
     if(active||hint){
@@ -161,10 +169,17 @@ globalThis.NeedlePainter=canvas=>{
     for(let i=0;i<lines;i++){
       const hint=hover===i+1,active=start===i+1
       pocket(i,active&&!winner,winner===i+1,hint)
-      rail(i,active&&!winner,hint)
+      if(!hint&&(!active||winner))rail(i,false,false)
     }
+    if(hover&&hover!==start)rail(hover-1,false,true)
+    if(start&&!winner)rail(start-1,true,false)
+    // Keep the centre beneath long bridges so the complete route stays visible.
+    b.save()
+    b.scale(E.hub*R/84,E.hub*R/84)
+    hub(b,start)
+    b.restore()
   }
-  function hub(start,active){
+  function hub(c,start){
     dot(c,0,0,90,'#02091796')
     dot(c,0,0,84,metal(c,84));dot(c,0,0,80,'#152b3e')
     arc(c,75,trim(c,75),4)
@@ -175,11 +190,11 @@ globalThis.NeedlePainter=canvas=>{
       line(c,cos(a)*67,sin(a)*67,cos(a)*71,sin(a)*71,i%2?'#6089a6':'#b4d7df',2)
     }
     if(start){
-      const p=at(start-1,.178)
+      const p=at(start-1,E.hub+.008/E.arcScale)
       c.save();c.rotate(atan2(p.x,-p.y))
       triangle(c,-11,-78,11,-78,0,-99,'#73fff1')
       c.restore()
-      if(active)glow(c,0,0,66,'#19fcdc3e')
+      glow(c,0,0,66,'#19fcdc3e')
       c.fillStyle='#74ffea';c.textAlign='center';c.textBaseline='middle'
       c.font='bold 22px Arial,sans-serif';c.fillText('IN',0,-28)
       c.font='900 51px Arial,sans-serif';c.fillStyle='#fff';c.fillText(String(start),0,12)
@@ -196,16 +211,17 @@ globalThis.NeedlePainter=canvas=>{
     }
   }
   function pin(ctx,x,y){
-    dot(ctx,x,y+2,10.5,'#010716')
-    dot(ctx,x,y,9,linear(ctx,x-5,y-9,x+3,y+9,'#fff6ce','#ffce64','#a05d11'))
-    dot(ctx,x,y,5,'#6e3810');dot(ctx,x,y-1,3,'#fff3c8')
+    const r=max(5.6,E.width*R*.5+3.2)
+    dot(ctx,x,y+2,r+1.4,'#010716')
+    dot(ctx,x,y,r,linear(ctx,x-r*.6,y-r,x+r*.3,y+r,'#fff6ce','#ffce64','#a05d11'))
+    dot(ctx,x,y,r*.55,'#6e3810');dot(ctx,x,y-1,r*.33,'#fff3c8')
   }
   function bridge(ctx,{a,b,over},flash=0){
-    const x=a.x*R,y=a.y*R,u=b.x*R,v=b.y*R,ratio=5.7/hypot(u-x,v-y),dx=-(v-y)*ratio,dy=(u-x)*ratio
+    const x=a.x*R,y=a.y*R,u=b.x*R,v=b.y*R,w=E.width*R,ratio=w*.5/hypot(u-x,v-y),dx=-(v-y)*ratio,dy=(u-x)*ratio
     const gold=linear(ctx,x-dx,y-dy,x+dx,y+dy,'#ba6a15','#ffbc44','#fff6c5','#ffcc71','#d88823')
-    line(ctx,x,y+3,u,v+3,'#010713e8',18)
-    line(ctx,x,y,u,v,'#051220',16)
-    line(ctx,x,y,u,v,gold,over.length?11.4:9.5)
+    line(ctx,x,y+3,u,v+3,'#010713e8',w+6)
+    line(ctx,x,y,u,v,'#051220',w+4)
+    line(ctx,x,y,u,v,gold,w)
     // A pair of engraved collars distinguish a flyover from a short link.
     if(over.length){
       for(const f of [.14,.86]){
@@ -216,7 +232,7 @@ globalThis.NeedlePainter=canvas=>{
     pin(ctx,x,y);pin(ctx,u,v)
     if(flash>0){
       ctx.save();ctx.globalAlpha=flash
-      line(ctx,x,y,u,v,'#fffbd2',7)
+      line(ctx,x,y,u,v,'#fffbd2',w*.65)
       glow(ctx,x,y,33,'#fbac44');glow(ctx,u,v,33,'#fbac44')
       ctx.restore()
     }
@@ -228,7 +244,7 @@ globalThis.NeedlePainter=canvas=>{
     const theta=n.theta+sign*air*.32,r=n.radius*R*(1-.94*air)
     const x=sin(theta)*r,y=-cos(theta)*r
     const a=theta-n.angle+sign*air*2.5,d=E.length*R*.5*(1-.82*air*air)
-    const h=ghost?2.7:5.6
+    const h=min(d*.35,E.width*R*.5)*(ghost?.56:1)
     c.save();c.globalAlpha=alpha
     c.translate(x,y)
     if(air>0){c.save();c.translate(0,air*73+6);c.rotate(a);line(c,-d,0,d,0,'#00051285',h*2.6);c.restore()}
@@ -320,15 +336,29 @@ globalThis.NeedlePainter=canvas=>{
     }
     return {crossed,jump}
   }
-  function draw({board,route,start,hover,elapsed,mode,inspect,dropMs,runMs,reduced}){
+  function draw({board,route,start,hover,elapsed,mode,inspect,dropMs,runMs,reduced,model=NeedleDrop}){
+    if(E!==model){
+      // Length and width only affect the foreground while sliding.
+      if(E.pitch!==model.pitch||E.settings.radius!==model.settings.radius)key=''
+      E=model;cached=null
+    }
     const demo=mode==='select',done=mode==='done'
     plate(start,demo?hover:0,done?route.exit:0)
     c.clearRect(-R,-R,1000,1000)
     const tally={landed:0,linked:0,crossed:0}
+    if(mode==='preview'){
+      c.drawImage(backing,-R,-R,1000,1000)
+      const example={theta:0,radius:.38,angle:0},d=E.length*R*.5
+      // Full length and thickness, without cropping or changing the draw.
+      const y=-example.radius*R
+      for(const x of [-d,d])line(c,x,y-35,x,y+35,'#fbd395a6',2)
+      line(c,-d,y,d,y,'#041019dd',E.width*R+6)
+      needle(example,0,1,true)
+      return tally
+    }
     if(mode==='fall'){
       c.drawImage(backing,-R,-R,1000,1000)
       const count=fall(board,elapsed,dropMs,reduced)
-      hub(start,true)
       return count
     }
     if(done&&inspect){
@@ -350,7 +380,6 @@ globalThis.NeedlePainter=canvas=>{
       tally.landed=board.throws.length;tally.linked=board.bridges.length
       Object.assign(tally,tracer(route,done?1:(elapsed-dropMs)/runMs,done))
     }
-    hub(start,mode==='trace')
     return tally
   }
   resize()

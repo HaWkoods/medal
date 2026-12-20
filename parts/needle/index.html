@@ -46,7 +46,7 @@
     <div class="field" id="field">
       <canvas id="board" role="img" aria-label="18本のらせんと針の配置見本"></canvas>
     </div>
-    <div class="console">
+    <div class="console" id="game">
       <div class="display">
         <span class="stage" id="stage">見本</span>
         <span id="guide" role="status">出発する方向を選んでください</span>
@@ -69,12 +69,24 @@
         <span class="tossed">投下 <b id="landed">0</b> 本</span>
         <span>橋 <b id="linked">–</b> 本</span>
         <button id="inspect" aria-pressed="false" hidden>全ての針</button>
+        <button id="tune" aria-controls="settings" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><path d="M3 6h9m6 0h3M3 12h3m6 0h9M3 18h9m6 0h3"/><circle cx="15" cy="6" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="15" cy="18" r="2.5"/></svg>盤面設定
+        </button>
       </div>
       <div class="actions">
         <button id="secondary" hidden><svg class="icon" aria-hidden="true"><use href="#ic-next"/></svg><span>結果へ</span></button>
         <button id="action"><svg class="icon" aria-hidden="true"><use href="#ic-list"/></svg><span>入口を選ぶ</span></button>
       </div>
     </div>
+    <section id="settings" class="console" aria-labelledby="settings-title" hidden>
+      <div class="head"><h2 id="settings-title">盤面設定</h2><button id="reset">初期値に戻す</button></div>
+      <div id="sliders"></div>
+      <div class="summary"><span id="degrees"></span><span id="proportion"></span></div>
+      <div class="actions">
+        <button id="cancel">キャンセル</button>
+        <button id="apply">適用</button>
+      </div>
+    </section>
   </section>
 </main>
 <dialog id="chooser" aria-labelledby="choose-title">
@@ -96,12 +108,14 @@
     <p>4本の線にかかった例。両端のピンをつなぎ、間の2本を一気に飛び越えます。</p>
   </div>
   <ol>
-    <li>番号か曲線を押して、出発するらせんを選びます。見本は選ぶと消えます。</li>
+    <li>番号か線を押して、出発する入口を選びます。見本は選ぶと消えます。</li>
     <li>本数を決めて「針を投げる」を押します。針の位置と向きは毎回ランダムです。</li>
     <li>盤の内側と外側の細い円の間で、針が最初と最後に横切った線を橋でつなぎます。両端が同じ線なら橋はできません。橋の交差や近すぎる接点は先着優先です。</li>
     <li>中心から外周へ進み、金色のピンで橋を渡ります。途中の線は素通りします。橋の先から再び外へ進み、最後に着いた番号が結果です。</li>
   </ol>
-  <p>らせんは時計回りに120度曲がります。橋を渡らなければ入口と同じ番号に着きます。入口を固定した場合、各出口の確率には差があります。</p>
+  <p>「盤面設定」でらせんを0〜3周に調整できます。初期値は時計回りに1周です。0周にすると放射状の直線になります。</p>
+  <p>初期の盤の半径を100として、盤の半径と針の長さ・太さを指定します。針が長いほど多くの線を横切りやすく、太いほど近くの橋と重なりやすくなります。設定は「適用」で確定し、保存できるブラウザでは次回も使えます。</p>
+  <p>橋を渡らなければ入口と同じ番号に着きます。入口を固定した場合、各出口の確率には差があります。</p>
   <p>結果の「全ての針」で、橋にならなかった針も確認できます。「再生」では同じ抽選を見直せます。</p>
   <button id="ok" data-close>わかりました</button>
 </dialog>

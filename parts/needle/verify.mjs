@@ -1,12 +1,11 @@
 // Fixed seed for verification only. This file is excluded from the offline app.
 import './engine.js'
 import {performance} from 'node:perf_hooks'
-const E=globalThis.NeedleDrop
 function wilson(k,n){
   const z=1.959964,p=k/n,a=1+z*z/n,b=p+z*z/(2*n),d=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n)
   return [(b-d)/a,(b+d)/a]
 }
-export function measure(n=100000){
+export function measure(n=100000,E=globalThis.NeedleDrop){
   if(!Number.isSafeInteger(n)||n<1)throw RangeError('sample size')
   let state=2137
   const uniform=()=>{
@@ -65,7 +64,7 @@ export function measure(n=100000){
     }
     if(mask!==(1<<lines)-1)throw Error('missing exit '+trial)
   }
-  return {n,seed:2137,expected,hits,rate:hits/n,interval:wilson(hits,n),bridges:bridges/n,
+  return {n,settings:E.settings,seed:2137,expected,hits,rate:hits/n,interval:wilson(hits,n),bridges:bridges/n,
     candidateRate:candidates/n/180,seam,steps:moves/n/lines,inward,straight,
     jumping,multi,skipped,longest,jumpBridges,
     unchanged:matrix[0][0]/n,unchangedInterval:wilson(matrix[0][0],n),
