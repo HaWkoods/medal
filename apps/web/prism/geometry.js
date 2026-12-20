@@ -26,7 +26,7 @@ function mesh(compact) {
     const c0=tone(color,k),c1=tone(color,end)
     let p,q,np,nq
     for(let i=0;i<=steps;i++){
-      const a=from+(to-from)*i/steps
+      const a=opts.angles?.[i]??from+(to-from)*i/steps
       const A=polar(r,a,z,x,y),B=polar(R,a,Z,x,y)
       const N=normal(a,Math.sin(a0),Math.cos(a0)),M=normal(a,Math.sin(a1),Math.cos(a1))
       if(i)quad(p,q,B,A,np,nq,M,N,c0,c1,mat)
@@ -63,7 +63,7 @@ function mesh(compact) {
     // Connect the circular mouth to the four boundaries of its sector,
     // leaving a real hole through the plate. No opaque disk under the opening.
     const side=compact?5:10,facets=4*side
-    const options={x,y,steps:facets}
+    const options={x,y,steps:facets,angles:[]}
     let previous,lip
     for(let j=0;j<=facets;j++){
       const u=j/side,t=u%1
@@ -71,7 +71,9 @@ function mesh(compact) {
         u<2?[edge-(edge-back)*t,half]:
         u<3?[back,half-t*pitch]:[back+(edge-back)*(j===facets?1:t),-half]
       const point=polar(r,angle+theta,0)
-      const arc=polar(mouth,Math.atan2(point[1]-y,point[0]-x),0,x,y)
+      const direction=Math.atan2(point[1]-y,point[0]-x)
+      options.angles.push(direction)
+      const arc=polar(mouth,direction,0,x,y)
       if(j)quad(previous,lip,arc,point,top,top,top,top,tone(color,.82),tone(color,1.15),RESIN)
       previous=point;lip=arc
     }

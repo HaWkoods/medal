@@ -98,7 +98,7 @@ def check(browser, url):
     expect(page.locator('#start')).to_be_disabled()
     page.click('#speed')
     page.wait_for_timeout(1100)
-    print('PRISM detail',page.locator('#wheel').get_attribute('data-detail'),flush=True)
+    print('PRISM detail at start',page.locator('#wheel').get_attribute('data-detail'),flush=True)
     interval=page.evaluate("""()=>new Promise(resolve=>{
         const times=[]
         function tick(t){
@@ -109,6 +109,7 @@ def check(browser, url):
         requestAnimationFrame(tick)
     })""")
     print('PRISM replay, frame interval (ms), median',statistics.median(interval),'max',max(interval),'N',len(interval),flush=True)
+    print('PRISM detail after replay sample',page.locator('#wheel').get_attribute('data-detail'),flush=True)
     shot('live')
     page.click('#skip')
     visible('差引')

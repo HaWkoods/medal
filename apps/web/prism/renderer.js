@@ -226,11 +226,12 @@ function pipeline(gl) {
 }
 
 export function webglWheel(canvas) {
-  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,depth:true,powerPreference:'low-power'})
+  const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,depth:true,powerPreference:'low-power'})
   if(!gl)return null
   let draw=pipeline(gl)
-  let last=[],previous=0,slow=0,budget=0,compact=false,timer=0
+  let last=[],previous=0,elapsed=0,budget=0,level=0,timer=0
   canvas.dataset.renderer='webgl2'
+  canvas.dataset.detail='fine'
   canvas.addEventListener('webglcontextlost',event=>event.preventDefault())
   canvas.addEventListener('webglcontextrestored',()=>{
     draw=pipeline(gl)
@@ -238,7 +239,10 @@ export function webglWheel(canvas) {
   })
   function paint(reduced){
     const width=Math.max(1,canvas.clientWidth)
-    const ratio=reduced?Math.min(devicePixelRatio*.8,550/width):Math.min(2,devicePixelRatio,1260/width)
+    // Supersample at full quality. Avoid a permanent multi-sample buffer on
+    // software graphics devices, where it costs most on the moving edges.
+    const ratio=reduced?Math.min(devicePixelRatio,(level===2?410:570)/width):
+      Math.min(2,Math.max(1.5,devicePixelRatio),1580/width)
     const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio)
     if(!w||!h||gl.isContextLost())return
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
@@ -249,16 +253,18 @@ export function webglWheel(canvas) {
     const now=performance.now(),delta=now-previous
     previous=now
     // Reduce mesh detail and fill rate only after sustained slow draws.
-    if(!compact&&delta>5&&delta<240){
-      if(delta>31)slow++
-      if(++budget===10){
-        compact=slow>=7
-        if(compact)canvas.dataset.detail='compact'
-        budget=slow=0
+    if(level<2&&delta>0&&delta<300){
+      elapsed+=Math.min(130,delta)
+      if(++budget===(level===0?6:12)){
+        if(elapsed/budget>(level===0?31:40)){
+          level++
+          canvas.dataset.detail=level===1?'compact':'low'
+        }
+        elapsed=budget=0
       }
     }
-    paint(compact)
-    if(compact){
+    paint(level>0)
+    if(level>0){
       clearTimeout(timer)
       timer=setTimeout(()=>paint(false),300)
     }

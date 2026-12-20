@@ -216,3 +216,4 @@ dd{margin:0;color:var(--gold);font-weight:bold;text-align:right}
 }
 #follow[aria-pressed=true]{color:#a4faee;border-color:#53dfd5}
 @media(max-width:520px){.demoLabel{display:none}.observer #follow{font-size:.94em}}
+.observer #wheel[data-view=follow]{background:radial-gradient(ellipse at center,#23598d,#082348 76%,#031731);border-radius:1em;outline:1px solid #7acde67a}
