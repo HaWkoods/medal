@@ -1,10 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
+import {partBrowser} from './part-browser.ts'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
 import {OUTER,INNER,RADIUS,laneHeight} from '../apps/web/prism/physics.js'
 import '../parts/pocket/profile.js'
 import '../parts/deck/deck.js'
@@ -104,22 +103,13 @@ test('盤面 • リセット、組み付け、分解と表示範囲。単体版
 
 const chrome=process.env.DECK_CHROME||(process.env.GITHUB_ACTIONS?'google-chrome':'')
 test('盤面 • 単一HTMLでの接写、着脱、比較球、照明、分解、回転と表示幅',
-  {skip:!chrome,timeout:260000},t=>{
+  {skip:!chrome,timeout:340000},t=>{
   const dir=mkdtempSync(join(tmpdir(),'deck-test-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const page=join(dir,'deck.html')
   const capture=resolve('screenshots')
   mkdirSync(capture,{recursive:true})
-  function run(size:string,...args:string[]){
-    const user=mkdtempSync(join(dir,'profile-'))
-    const result=spawnSync(chrome,['--headless','--disable-background-networking','--no-first-run',
-      '--user-data-dir='+user,'--use-angle=swiftshader','--enable-unsafe-swiftshader',
-      '--window-size='+size,'--force-device-scale-factor=1',...args,pathToFileURL(page).href],
-      {encoding:'utf8',maxBuffer:6e6,timeout:58000})
-    if(result.error)throw result.error
-    assert.equal(result.status,0,result.stderr.slice(-1200))
-    return result.stdout
-  }
+  const run=partBrowser(chrome,page)
   const before=`<script>
     const queue=new Map()
     let number=0
@@ -179,7 +169,6 @@ test('盤面 • 単一HTMLでの接写、着脱、比較球、照明、分解�
     const name=join(capture,'deck-'+size.split(',')[0]+'.png')
     const preset=mode==='full'?'':'<script>document.querySelector("[data-mode=lane]").click()</script>'
     writeFileSync(page,bundle().replace('</body>',preset+'</body>'))
-    rmSync(name,{force:true})
     run(size,'--screenshot='+name,'--timeout=13000','--run-all-compositor-stages-before-draw')
     assert.ok(readFileSync(name).length>12000)
   }

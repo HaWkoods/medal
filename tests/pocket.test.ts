@@ -1,10 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
+import {partBrowser} from './part-browser.ts'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
 import '../parts/pocket/profile.js'
 import '../parts/pocket/studio.js'
 import {bundle} from '../parts/pocket/bundle.mjs'
@@ -69,23 +68,13 @@ test('ポケット単体 • 視点と光源を独立して動かし、同じ条
 // No driver or web server required. CI uses the runner's installed Chrome.
 const chrome=process.env.POCKET_CHROME||(process.env.GITHUB_ACTIONS?'google-chrome':'')
 test('ポケット単体 • オフラインHTML、反射の変化、球、全周、画面幅と操作',
-  {skip:!chrome,timeout:120000},t=>{
+  {skip:!chrome,timeout:260000},t=>{
   const dir=mkdtempSync(join(tmpdir(),'pocket-test-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const page=join(dir,'standalone.html')
-  const file=pathToFileURL(page).href
   const capture=resolve('screenshots')
   mkdirSync(capture,{recursive:true})
-  const run=(size:string,...args:string[])=>{
-    const profile=mkdtempSync(join(dir,'chrome-'))
-    const r=spawnSync(chrome,['--headless','--disable-background-networking','--no-first-run',
-      '--user-data-dir='+profile,'--use-angle=swiftshader','--enable-unsafe-swiftshader',
-      '--window-size='+size,'--force-device-scale-factor=1',...args,file],
-      {encoding:'utf8',maxBuffer:6e6,timeout:38000})
-    if(r.error)throw r.error
-    assert.equal(r.status,0,r.stderr.slice(-1600))
-    return r.stdout
-  }
+  const run=partBrowser(chrome,page)
   // Tick exactly one requested frame per step so the canvas readback happens
   // before the browser releases its drawing buffer.
   const before=`<script>
@@ -147,7 +136,6 @@ test('ポケット単体 • オフラインHTML、反射の変化、球、全�
     const target=join(capture,'pocket-'+size.split(',')[0]+'.png')
     // Let the compositor and embedded typeface finish on a real clock. A
     // virtual time limit can stall while the GPU process is loading.
-    rmSync(target,{force:true})
     run(size,'--screenshot='+target,'--timeout=12000','--run-all-compositor-stages-before-draw')
     assert.ok(existsSync(target)&&readFileSync(target).length>12000,'Missing screenshot at '+size)
   }

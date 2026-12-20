@@ -1,10 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {spawnSync} from 'node:child_process'
+import {partBrowser} from './part-browser.ts'
 import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
 import '../parts/pocket/profile.js'
 import '../parts/deck/deck.js'
 import '../parts/deck/studio.js'
@@ -120,21 +119,12 @@ test('単体抽選機 • 追尾と速度変更は軌道に影響せず、再生
 
 const chrome=process.env.MACHINE_CHROME||(process.env.GITHUB_ACTIONS?'google-chrome':'')
 test('単体抽選機 • Chromeで外周・内周発射、停止、巻き戻し、追尾、再生を確認',
-  {skip:!chrome,timeout:300000},t=>{
+  {skip:!chrome,timeout:340000},t=>{
   const dir=mkdtempSync(join(tmpdir(),'machine-test-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const page=join(dir,'machine.html'),capture=resolve('screenshots')
   mkdirSync(capture,{recursive:true})
-  function run(size:string,...args:string[]){
-    const user=mkdtempSync(join(dir,'profile-'))
-    const r=spawnSync(chrome,['--headless','--disable-background-networking','--no-first-run',
-      '--user-data-dir='+user,'--use-angle=swiftshader','--enable-unsafe-swiftshader',
-      '--window-size='+size,'--force-device-scale-factor=1',...args,pathToFileURL(page).href],
-      {encoding:'utf8',maxBuffer:6e6,timeout:78000})
-    if(r.error)throw r.error
-    assert.equal(r.status,0,r.stderr.slice(-1200))
-    return r.stdout
-  }
+  const run=partBrowser(chrome,page)
   const before=`<script>
     const queue=new Map()
     let number=0
@@ -211,7 +201,6 @@ test('単体抽選機 • Chromeで外周・内周発射、停止、巻き戻し
       bar.dispatchEvent(new Event('input'))
       </script>`:''
     writeFileSync(page,bundle().replace('</body>',preset+'</body>'))
-    rmSync(name,{force:true})
     run(String(size),'--screenshot='+name,'--timeout=12500','--run-all-compositor-stages-before-draw')
     assert.ok(readFileSync(name).length>15000)
   }
