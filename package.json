@@ -8,7 +8,7 @@
     "setup:lab": "npm ci --prefix apps/lab --ignore-scripts --no-audit",
     "test:lab": "node --test tests/lab/*.test.js",
     "start": "node apps/api/server.ts --fixtures",
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test --test-concurrency=1 tests/*.test.ts",
     "verify:prism": "node scripts/prism-verify.js",
     "test:e2e": "python tests/e2e/park.py && python tests/e2e/prism.py"
   }
