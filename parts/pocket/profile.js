@@ -31,7 +31,7 @@ globalThis.PrismPocket = (()=>{
   }
   // A closed series of sections, from the inside of the bore to the outside
   // of the casing. Each row advances clockwise around the local aperture.
-  function tile(steps,compact,height,linerDepth=13) {
+  function tile(steps,compact,height,linerDepth,extent) {
     const rows=[]
     function outline(front,rear,angle) {
       const result=[]
@@ -43,7 +43,7 @@ globalThis.PrismPocket = (()=>{
       }
       return result
     }
-    const top=outline(outer-4,inner+3.4,half-.0055)
+    const top=outline(extent-4,inner+3.4,half-.0055)
     const directions=top.map(([x,y])=>[x/hypot(x,y),y/hypot(x,y)])
     const bore=fn=>directions.map(([x,y])=>fn(x,y))
     const join=bore((x,y)=>height(throat*x,throat*y)-round)
@@ -71,7 +71,7 @@ globalThis.PrismPocket = (()=>{
     }
     for(let i=1;i<=bevel;i++){
       const a=i*Math.PI/(2*bevel),s=sin(a)
-      const rim=outline(outer-4+4*s,inner+3.4-3.4*s,half-.0055+.0045*s)
+      const rim=outline(extent-4+4*s,inner+3.4-3.4*s,half-.0055+.0045*s)
       rows.push(rim.map(([x,y],j)=>{
         const [dx,dy]=top[j]
         const bend=hypot(x-dx,y-dy)/s
@@ -81,10 +81,10 @@ globalThis.PrismPocket = (()=>{
     const lip=rows.at(-1)
     for(const [inset,t,w] of [[.015,.086,1],[.12,.15,.96],[.36,.19,.79],[.45,.22,.74],
       [.45,.79,.82],[.29,.83,.88],[.19,.88,.91],[.19,.96,.84],[.44,1,.71]])
-      rows.push(outline(outer-inset,inner+inset,half-.001-inset/orbit).map(([x,y],i)=>
+      rows.push(outline(extent-inset,inner+inset,half-.001-inset/orbit).map(([x,y],i)=>
         [x,y,mix(lip[i][2],-6.8,t),w]))
     for(const [inset,z,w] of [[1.1,-7.95,.66],[2.1,-8.3,.55]])
-      rows.push(outline(outer-inset,inner+inset,half-.001-inset/orbit).map(([x,y])=>[x,y,z,w]))
+      rows.push(outline(extent-inset,inner+inset,half-.001-inset/orbit).map(([x,y])=>[x,y,z,w]))
     if(compact){
       // Keep the groove, lip and front return as actual geometry in motion.
       const skip=[1,3,6,8,10,12,rows.length-2,rows.length-5,rows.length-9]
@@ -96,7 +96,8 @@ globalThis.PrismPocket = (()=>{
   function build(count=3,withBall=false,compact=false,profile=height,fit={}) {
     if(![1,3,24].includes(count))throw RangeError('sector count')
     const steps=compact?(count===24?8:20):(count===24?14:48)
-    const rows=tile(steps,compact,profile,fit.linerDepth)
+    const extent=fit.outerRadius??outer
+    const rows=tile(steps,compact,profile,fit.linerDepth??13,extent)
     const vertices=[],indices=[]
     const vertex=(p,n,c,m,w=1)=>{
       vertices.push(...p,...n,...c,m,w)
@@ -204,13 +205,13 @@ globalThis.PrismPocket = (()=>{
       const p=(t,z)=>[r+dir*t,z]
       for(const [i,j,m,hex] of bands)casing(side.slice(i,j+1).map(t=>p(...t)),m,hex)
     }
-    rail(outer-1,1);rail(inner+1,-1)
+    rail(extent-1,1);rail(inner+1,-1)
     if(count!==24)for(const sign of [-1,1]){
       const x=sin(sign*end),y=cos(sign*end)
       for(const [i,j,kind,hex] of bands)for(let k=i;k<j;k++){
         const join=vertices.length/11
         for(const [t,z,dir] of [[...side[k],-1],[...side[k],1],[...side[k+1],1],[...side[k+1],-1]]){
-          const r=dir<0?inner+1-t:outer-1+t
+          const r=dir<0?inner+1-t:extent-1+t
           vertex([r*x,r*y,z],[sign*y,-sign*x,0],rgb(hex),kind)
         }
         connect(join,join+1,join+2,join+3)

@@ -98,7 +98,7 @@ void main(){
 precision highp sampler2DShadow;
 uniform sampler2DShadow shade;
 uniform vec3 ball,screen,mark;
-uniform float railLift;
+uniform float railLift,laneEdge;
 uniform bool gold;
 uniform bool compact;
 in vec3 p,n,tone;
@@ -175,7 +175,7 @@ vec3 floorColor(){
 // Wavy inlays are printed underneath a smooth clear coat. Only the radial
 // height gradient changes the normal, so the ball never hits a painted line.
 vec3 flowing(float r,float a){
-  float t=(r-351.)/74.;
+  float t=(r-laneEdge)/(425.-laneEdge);
   float swell=sin(7.*a+1.1*t)+.31*sin(13.*a-3.*t);
   float u=t+.13*swell;
   vec3 base=mix(vec3(.018,.146,.51),vec3(.08,.76,.94),smoothstep(-.18,1.06,u));
@@ -191,7 +191,7 @@ vec3 flowing(float r,float a){
     thread+=line(t-off,.0052);
   }
   base=mix(base,vec3(.65,.96,1.),clamp(thread*.65*band,0.,1.));
-  float edge=line(r-356.,.83)+line(r-418.,.8);
+  float edge=line(r-laneEdge-5.,.83)+line(r-418.,.8);
   float ticks=line(r-414.,1.)*line(sin(96.*a),.24);
   return mix(base,vec3(1.,.826,.392),clamp(edge+.87*ticks,0.,1.));
 }
@@ -294,7 +294,7 @@ void main(){
         env=mix(env,wall,.82*f)+diode(ha)*b*.76;
         // Under the wall, the printed surface picks up a narrow dark band.
         col*=.56+.44*smoothstep(0.,12.,425.-r);
-        col*=1.-extent.z*.25*exp(-abs(r-351.)*.21);
+        col*=1.-extent.z*.25*exp(-abs(r-laneEdge)*.21);
         env+=vec3(.014,.051,.105)*smoothstep(-.08,.61,dot(R.xy,p.xy/r));
       }
     }
@@ -332,7 +332,7 @@ void main(){
       gl.linkProgram(id)
       if(!gl.getProgramParameter(id,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(id))
       const resources=['pan','shift','target','extent','light','view','eye','ball','screen','compact',
-        'phase','mark','railLift','gold','axis','opening','rotorAngle']
+        'phase','mark','railLift','laneEdge','gold','axis','opening','rotorAngle']
       return {id,...Object.fromEntries(resources.map(name=>[name,gl.getUniformLocation(id,name)]))}
     }
     const shadow=program(depthVertex,depthFragment),main=program(vertex,fragment)
@@ -436,6 +436,7 @@ void main(){
         gl.uniform1i(main.gold,state.inside?1:0)
       }
       gl.uniform1f(main.railLift,state.railLift||0)
+      gl.uniform1f(main.laneEdge,assembly?.laneEdge??PrismDeck.spec.edge)
       gl.uniform3fv(main.ball,params.ball)
       gl.uniform3f(main.screen,w,h,state.spin)
       gl.uniform1i(main.compact,compact?1:0)

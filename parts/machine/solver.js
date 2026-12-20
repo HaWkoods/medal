@@ -5,8 +5,8 @@ globalThis.PrismRoll=(()=>{
   'use strict'
   const {sin,cos,hypot,abs,max,min,round,sqrt,atan2,PI}=Math
   const R=23,tau=2*PI,g=9810,step=1/480,limit=20
-  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:351,zero:308,slope:.23,railLift:18,wall:425,hub:244.7,
-    motor:.41,drag:.11,low:1240,high:1720,dir:-1})
+  const outer=Object.freeze({holes:24,orbit:305,throat:31,lo:369,zero:308,slope:.23,railLift:18,wall:425,hub:244.7,
+    motor:.41,drag:.094,low:1240,high:1720,dir:-1})
   const inner=Object.freeze({holes:6,orbit:115,throat:36,lo:156,zero:156,slope:.19,wall:210,hub:56,
     motor:-.54,drag:.30,low:850,high:1110,dir:1})
   const track=inside=>inside?inner:outer

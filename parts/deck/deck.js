@@ -18,7 +18,7 @@ globalThis.PrismDeck=(()=>{
   const origin=[0,0]
   function build(compact=false,split=false,fit={}){
     // The standalone deck keeps the original gauge and display cartridge.
-    const surface=fit.lane??lane
+    const surface=fit.lane??lane,edge=fit.edge??spec.edge
     const N=compact?144:384
     // Keep the staging buffers typed. In particular, avoid expanding the
     // reference cartridge into an intermediate array of JS numbers.
@@ -92,7 +92,7 @@ globalThis.PrismDeck=(()=>{
       [268,-36,.8],[269,-47,.43],[341,-47,.43],[342,-36,.75],[346,-33],[359,-33],
       [373,-37,.7],[400,-37,.7],[418,-24],[424,-24]])
     lathe(metal,steel,[[246,-38,.6],[248,-32],[249,-31],[259,-31],[262,-32],[263,-35,.7]])
-    lathe(metal,steel,[[342,-36],[343,-32],[344,-31],[349,-31],[351,-32],[352,-34]])
+    lathe(metal,steel,[[edge-9,-36],[edge-8,-32],[edge-7,-31],[edge-2,-31],[edge,-32],[edge+1,-34]])
     lathe(enamel,black,[[270,-46],[340,-46]])
     lathe(metal,gold,[[272,-45],[274,-45]])
     lathe(metal,gold,[[335,-45],[337,-45]])
@@ -113,7 +113,7 @@ globalThis.PrismDeck=(()=>{
 
     // The two inclined running surfaces have no raised ornamental geometry.
     for(const inner of [false,true]){
-      const lo=inner?spec.innerEdge:spec.edge,hi=inner?spec.innerWall:spec.wall
+      const lo=inner?spec.innerEdge:edge,hi=inner?spec.innerWall:spec.wall
       const z=surface(lo,inner),top=surface(hi,inner)
       lathe(inner?ivory:track,0xffffff,[lo,lo+3,lo+8,hi-9,hi-3,hi].map((r,i)=>
         [r,surface(r,inner),[.84,.94,1,1,.87,.7][i]]))

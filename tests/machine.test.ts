@@ -12,7 +12,7 @@ import '../parts/machine/solver.js'
 import '../parts/machine/lacquer.js'
 import '../parts/machine/assembly.js'
 import {bundle} from '../parts/machine/bundle.mjs'
-import {inspect} from '../parts/machine/verify.mjs'
+import {inspect,outerSupport} from '../parts/machine/verify.mjs'
 
 const M=globalThis.PrismMachine,R=globalThis.PrismRoll,kit=M.create()
 const close=(x:number,y:number,eps=1e-6)=>assert.ok(Math.abs(x-y)<eps,x+' vs '+y)
@@ -24,19 +24,22 @@ test('単体抽選機 • コの字の背と奥の壁は高く、両腕の手前
   assert.equal(skin.nearest(0,305,0,23),null)
   close(skin.top,46)
   const near=skin.nearest(0,345,29,23)
-  assert.ok(near&&!near.collar&&near.z>22)
+  assert.ok(near&&!near.collar&&near.z>19&&near.z<23)
   const a=Math.PI/24
   for(const sign of [1,-1]){
     const seam=(r:number,z:number)=>skin.nearest(sign*r*Math.sin(a),r*Math.cos(a),z,23)
     assert.ok(seam(302,67)?.collar)
     assert.equal(seam(302,70),null)
-    assert.ok(seam(338,25)?.collar)
-    assert.equal(seam(338,28),null)
+    // Both arms now continue past the former 351 mm edge of the lane.
+    assert.ok(seam(338,28)?.collar)
+    assert.ok(seam(361,33)?.collar)
+    assert.equal(seam(361,36),null)
   }
   assert.ok(skin.nearest(0,265,68,23)?.collar)
   assert.equal(skin.nearest(0,265,70,23),null)
   assert.equal(skin.nearest(0,329,30,23),null)
   close(R.lane(351),9.89)
+  close(R.lane(R.track(false).lo),14.03)
   close(R.lane(156,true),0)
   close(globalThis.PrismDeck.lane(351),2.09)
   for(const compact of [true,false]){
@@ -52,6 +55,41 @@ test('単体抽選機 • コの字の背と奥の壁は高く、両腕の手前
   }
   assert.equal(kit.surface(),skin)
   assert.doesNotMatch(bundle(),/\bsrc=|rel="stylesheet"|fetch\(|WebSocket|localStorage|sessionStorage|\/api\/|\/apps\//)
+})
+
+test('単体抽選機 • 走路側へ張り出した縁は精細・軽量表示と衝突面で一致する',()=>{
+  const {lo,orbit,throat}=R.track(false)
+  assert.deepEqual([lo,orbit,throat],[369,305,31])
+  assert.equal(kit.laneEdge,lo)
+  const half=Math.PI/24,s=Math.sin(half),c=Math.cos(half)
+  for(const compact of [false,true]){
+    const v=kit.model(compact).vertices
+    let nose=0,base=0,lane=Infinity,left=0,right=0
+    for(let i=0;i<v.length;i+=11){
+      const x=v[i],y=v[i+1],kind=v[i+9],r=Math.hypot(x,y)
+      if(kind===6)lane=Math.min(lane,r)
+      if(kind===0)base=Math.max(base,r)
+      if(kind!==12)continue
+      nose=Math.max(nose,r)
+      const along=x*s+y*c,across=x*c-y*s
+      if(Math.abs(along-346)<.01&&Math.abs(across)<35){
+        left=Math.min(left,across)
+        right=Math.max(right,across)
+      }
+    }
+    close(lane,lo,.001)
+    close(base,lo-1,.001)
+    close(nose,lo-2,.001)
+    close(left,-21,.001)
+    close(right,21,.001)
+  }
+  // Touch the new tip from the lane. A query just beyond its radius
+  // excludes both the underlying apron and the original short nose.
+  const r=lo-2,z=R.lane(r)-2.6
+  const q=kit.surface().nearest((r+.3)*s,(r+.3)*c,z,.4)
+  assert.ok(q?.collar)
+  close(Math.sqrt(q.d2),.3,.001)
+  assert.equal(kit.surface().nearest((r+1)*s,(r+1)*c,z,.4),null)
 })
 
 test('単体抽選機 • 初速の両端と途中での接触、回転、入球、刻みの比較',()=>{
@@ -124,9 +162,9 @@ test('単体抽選機 • 入口に深く沈んだ球が縁に当たり、走路
 
 test('単体抽選機 • 縁の上で支えられたまま転がる球と、走路まで戻る球を分ける',()=>{
   const skin=kit.surface()
-  const shot=R.simulate(skin,{speed:1520})
+  const shot=R.simulate(skin,{speed:1570})
   const trace=inspect(shot)
-  assert.ok(trace.longestRide>.4&&trace.finish>.8&&trace.transfer)
+  assert.ok(trace.longestRide>.85&&trace.finish>1.3&&trace.transfer)
   const phase=shot.input.phase,motor=R.track(false).motor
   let first,span=0
   for(const p of shot.frames){
@@ -137,15 +175,20 @@ test('単体抽選機 • 縁の上で支えられたまま転がる球と、走
     if(p.t-first.t>.12)span=Math.max(span,Math.hypot(x-first.x,y-first.y))
   }
   assert.ok(span>30)
+  assert.ok(outerSupport(shot,skin)>355)
   assert.equal(trace.back,false)
-  const back=R.simulate(skin,{speed:1440})
+  const back=R.simulate(skin,{speed:1600})
   const m=inspect(back),v=m.visits[0]
   assert.ok(m.escaped&&m.returned&&!m.direct)
-  assert.ok(v.low<18&&v.riseTo>40&&v.furthest>385)
+  assert.ok(v.low<21&&v.riseTo>55&&v.furthest>385)
   assert.ok(back.frames.some(p=>p.t>v.lowAt&&p.t<m.visits[1].start&&Math.hypot(p.x,p.y)>385))
-  assert.equal(back.hole,17)
+  assert.equal(v.id,9)
+  assert.equal(back.hole,7)
+  const adjacent=inspect(R.simulate(skin,{speed:1560,phase:13*(tau/24)/100}))
+  assert.ok(adjacent.returned&&adjacent.adjacent&&!adjacent.direct)
+  assert.ok(adjacent.visits[0].low<18&&adjacent.visits[0].furthest>400)
   // A return can also bring the same mouth back under the ball.
-  const same=inspect(R.simulate(skin,{speed:1380}))
+  const same=inspect(R.simulate(skin,{speed:1540,phase:(tau/24)/100}))
   assert.ok(same.returned&&!same.adjacent)
   assert.equal(same.visits[0].id,same.visits.at(-1).id)
 })
@@ -156,7 +199,7 @@ test('単体抽選機 • 壁と先端に同時に触れる位置で成形面に
   const pitch=tau/24
   let contacts=0
   for(const p of shot.frames){
-    if(Math.hypot(p.x,p.y)>374||p.z< -8)continue
+    if(Math.hypot(p.x,p.y)>R.track(false).lo+23||p.z< -8)continue
     const angle=phase+p.t*R.track(false).motor
     const i=Math.round((Math.atan2(p.x,p.y)-angle)/pitch)
     for(const j of [i-1,i,i+1]){

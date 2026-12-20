@@ -4,16 +4,19 @@ globalThis.PrismMachine=(()=>{
   'use strict'
   const {min,max,sin,cos,atan2,hypot,PI}=Math
   const track=PrismRoll.track,outer=track(false),inner=track(true)
-  const outerSpeed=1520
+  const outerSpeed=1570
   const smooth=t=>{const u=min(1,max(0,t));return u*u*(3-2*u)}
   function pocketHeight(x,y){
     const r=hypot(x,y+outer.orbit)
     // Dish the middle of the entrance. The two ends still carry a
     // rolling ball while the centre can drop below the rim before impact.
     const base=1.6,back=31*smooth((289-r)/29)
-    const gate=1-.88*smooth((Math.abs(x)-21)/21)
-    const grade=(PrismRoll.lane(outer.lo)-(base+.9))/(350-344)
-    const front=max(0,r-344)*grade
+    // Start the apron at the original lane edge. Ease out of the bowl,
+    // then follow the cone below its surface. Recess the bed under each arm.
+    const apron=351
+    const gate=1-.46*smooth((Math.abs(x)-28)/15)
+    const step=PrismRoll.lane(apron)-(base+.9)
+    const front=max(0,r-apron)*outer.slope+smooth((r-apron+7)/7)*step
     const recess=3.5*smooth((r-302)/15)*smooth((346-r)/9)*(1-smooth((Math.abs(x)-7)/21))
     return base+back+front*gate-recess
   }
@@ -22,10 +25,12 @@ globalThis.PrismMachine=(()=>{
   function collar(compact,vertex,connect){
     const arm=compact?11:19,arch=compact?18:32,cap=compact?6:10
     const path=[],outline=[],outside=[]
-    const tip=4,side=3,rear=46,reach=25,width=15
+    const tip=4,side=3,rear=46,halfWidth=21
     const half=PI/outer.holes,turn=PI/2-half
     const radius=outer.orbit*sin(half)
-    const leg=(reach+radius*sin(half))/cos(half)
+    // The centre of the round nose is on the radial seam. Leave 1 mm
+    // of casing in front of it and 1 mm of clearance to the fixed lane.
+    const leg=outer.lo-2-halfWidth-outer.orbit*cos(half)
     const wide=radius-outer.throat
     for(let j=-arm;j<=arch+arm;j++){
       const a=turn*(min(arch,max(0,j))/arch*2-1)
@@ -33,10 +38,10 @@ globalThis.PrismMachine=(()=>{
       const x=s*radius+Math.sign(s)*sin(half)*leg*t
       const y=outer.orbit-c*radius+cos(half)*leg*t
       const blend=smooth((c-sin(half))/(1-sin(half)))
-      const w=wide+(8-wide)*blend+(width-wide)*smooth(t)
+      const w=wide+(9-wide)*blend+(halfWidth-wide)*smooth(t)
       // The tall return blocks the back of the pocket. A short saddle
       // joins it to a low, broad tip on the track side of the opening.
-      const z=side+(rear-side)*smooth((311-y)/11)+(tip-side)*smooth((y-320)/10)
+      const z=side+(rear-side)*smooth((311-y)/12)+(tip-side)*smooth((y-320)/10)
       path.push({x,y,w,z,nx:-s,ny:c})
       if(!t){
         const edge=cos(turn-Math.abs(a))
@@ -64,17 +69,25 @@ globalThis.PrismMachine=(()=>{
         const strip=line.map(({x,y,w,z,nx,ny})=>{
           const h=min(w*.78,z*.65)
           const high=j===-2?-5:j===-1?1:z-h*(1-v)
-          return [x+nx*w*u,y+ny*w*u,high]
+          const px=x+nx*w*u,py=y+ny*w*u,r=hypot(px,py)
+          // Raise each point of the cap along the bank. A level cap would
+          // sink under the extended apron at the outer end of the seam.
+          const rise=max(0,PrismRoll.lane(r)-tip)
+          return [px,py,high+(j>=0?rise:0)]
         })
         const current=line.map(({w,z,nx,ny},i)=>{
           const p=strip[i],l=strip[max(0,i-1)],r=strip[min(length-1,i+1)]
           const tx=r[0]-l[0],ty=r[1]-l[1],tz=r[2]-l[2]
           const h=min(w*.78,z*.65)
-          const dx=-w*v*nx,dy=-w*v*ny,dz=h*u
+          const dx=-w*v*nx,dy=-w*v*ny
+          // The cross-section tangent also follows the bank on the cap.
+          const radial=hypot(p[0],p[1])
+          const slope=j>=0&&PrismRoll.lane(radial)>tip?outer.slope:0
+          const dz=h*u+slope*(dx*p[0]+dy*p[1])/radial
           const X=ty*dz-tz*dy,Y=tz*dx-tx*dz,Z=tx*dy-ty*dx
           const len=hypot(X,Y,Z)
           const normal=len>1e-7?[X/len,Y/len,Z/len]:[0,0,1]
-          return vertex(p,normal,1.06+.15*v,j<0?.52:.86+.14*v,j===bands/2?.32:0)
+          return vertex(p,normal,1.06+.15*v,j<0?.52:.86+.14*v,j===bands/2?.37:.07+.1*v)
         })
         if(previous)for(let i=1;i<length;i++)
           connect(previous[i-1],previous[i],current[i],current[i-1])
@@ -83,6 +96,7 @@ globalThis.PrismMachine=(()=>{
     }
   }
   const fit=Object.freeze({lane:PrismRoll.lane,pocketHeight,collar,
+    edge:outer.lo,outerRadius:outer.lo-1,
     guard:57,linerDepth:18,stripRise:14.6,railLift:outer.railLift})
   const views=Object.freeze({full:[-.13,.64],overhead:[0,PI/2],follow:[-.08,.93]})
   function camera(s,mode){
@@ -105,7 +119,8 @@ globalThis.PrismMachine=(()=>{
     const {mode,yaw,tilt,zoom,rate}=s
     s.previousView??={mode,yaw,tilt,zoom,rate}
     const ring=track(s.inside)
-    const entry=s.shot.frames.find(p=>hypot(p.x,p.y)<=ring.lo)
+    const entry=s.shot.frames.find(p=>hypot(p.x,p.y)<=ring.lo||
+      (!s.inside&&(p.onRim||p.kind==='divider'||p.kind==='lip')))
     camera(s,'follow')
     s.rate=.25
     seek(s,entry.t-.14,true)
@@ -181,7 +196,7 @@ globalThis.PrismMachine=(()=>{
       if(!cache.has(compact))cache.set(compact,PrismDeck.build(compact,true,fit))
       return cache.get(compact)
     }
-    return {model,frame,ballShader:PrismLacquer,
+    return {model,frame,ballShader:PrismLacquer,laneEdge:outer.lo,
       surface(){return skin??=PrismContact.surface(model(false))}}
   }
   return Object.freeze({camera,initial,launch,route,seek,replay,review,current,result,frame,create})

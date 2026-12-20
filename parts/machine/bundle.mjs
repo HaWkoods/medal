@@ -9,7 +9,7 @@ export function bundle(){
     .replace(/<script src="((?:\.\.\/(?:pocket|deck)\/)?[a-z]+\.js)"><\/script>/g,(_,name)=>'<script>\n'+source(name)+'\n</script>')
 }
 if(import.meta.main){
-  const destination=process.argv[2]||join(tmpdir(),'Prism-Machine-06.html')
+  const destination=process.argv[2]||join(tmpdir(),'Prism-Machine-07.html')
   writeFileSync(destination,bundle(),{flag:'wx'})
   console.log(destination)
 }

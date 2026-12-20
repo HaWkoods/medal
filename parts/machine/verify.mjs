@@ -165,12 +165,36 @@ function compare(count){
     if(complete!==count)process.exitCode=1
   }
 }
+// Reconstruct the support point from recorded poses. A ball centre outside
+// the old boundary does not by itself prove contact with the extended nose.
+// Use only frames still in contact at the end of the sampled step.
+export function outerSupport(shot,skin){
+  if(shot.input.inside)return 0
+  const {motor,holes}=PrismRoll.track(false)
+  const pitch=2*Math.PI/holes,q={}
+  let radius=0
+  for(const p of shot.frames){
+    if(!p.onRim)continue
+    const base=shot.input.phase+p.t*motor
+    const unit=(Math.atan2(p.x,p.y)-base)/pitch
+    const index=Math.round(unit)
+    for(const i of [index,index+(unit<index?-1:1)]){
+      const angle=base+i*pitch,c=Math.cos(angle),s=Math.sin(angle)
+      const x=c*p.x-s*p.y,y=s*p.x+c*p.y
+      const a=skin.nearest(x,y,p.z,23.001,q)
+      if(a?.collar&&a.z>.55*23&&a.d2>=22.999**2)
+        radius=Math.max(radius,Math.hypot(x-a.x,y-a.y))
+    }
+  }
+  return radius
+}
+
 // Exercise every slider speed at 100 positions over a full pocket pitch.
 function grid(){
   const skin=PrismMachine.create().surface()
   const {low,high,holes}=PrismRoll.track(false)
   const pitch=2*Math.PI/holes
-  const stats={count:0,timeouts:0,overWall:0,overHole:0,escaped:0,direct:0,returned:0,rides:0,
+  const stats={count:0,timeouts:0,overWall:0,overHole:0,escaped:0,direct:0,returned:0,rides:0,extended:0,
     maxTime:0,minRadius:Infinity,innerCrossing:Infinity}
   for(let i=0;i<100;i++)for(let speed=low;speed<=high;speed+=10){
     const shot=PrismRoll.simulate(skin,{speed,phase:i*pitch/100})
@@ -179,12 +203,13 @@ function grid(){
     const trace=inspect(shot)
     for(const key of ['overWall','overHole','escaped','direct','returned'])if(trace[key])stats[key]++
     if(trace.longestRide>=.1)stats.rides++
+    if(outerSupport(shot,skin)>351)stats.extended++
     stats.maxTime=Math.max(stats.maxTime,shot.duration)
     stats.minRadius=Math.min(stats.minRadius,trace.minRadius)
     stats.innerCrossing=Math.min(stats.innerCrossing,trace.innerCrossing)
   }
   console.log(JSON.stringify(stats))
-  if(stats.timeouts||stats.overWall||stats.overHole||!stats.direct||!stats.returned||!stats.rides)
+  if(stats.timeouts||stats.overWall||stats.overHole||!stats.direct||!stats.returned||!stats.rides||!stats.extended)
     process.exitCode=1
 }
 if(import.meta.main){

@@ -53,7 +53,7 @@ vec3 floorImage(vec3 R){
   float pitch=gold?1.04719755:.26179939;
   float orbit=gold?.115:.305;
   float radius=gold?.0385:.0378;
-  float rim=gold?.156:.351;
+  float rim=gold?.156:${f(PrismRoll.track(false).lo/1000)};
   float z=(gold?.19:${f(PrismRoll.track(false).slope)})*max(0.,length(P.xy)-(gold?.156:${f(PrismRoll.track(false).zero/1000)}));
   float t=clamp((P.z-z)/max(.08,-R.z),0.,.21);
   vec2 hit=P.xy+t*R.xy;
@@ -64,7 +64,8 @@ vec3 floorImage(vec3 R){
   float rough=.002+.14*t;
   vec3 pigment=gold?vec3(.22,.66,.85):ring[int(mod(i,12.))];
   vec3 plate=mix(vec3(.043,.045,.085),pigment,smoothstep(radius-rough,radius+rough,edge));
-  float rib=1.-smoothstep(.002,.007+rough,orbit*pitch*.5-abs(u-i)*orbit*pitch);
+  float side=gold?.007:mix(.009,.021,smoothstep(.302,.346,r));
+  float rib=1.-smoothstep(.002,side+rough,(.5-abs(u-i))*pitch*(gold?orbit:r));
   plate=mix(plate,vec3(.58,.81,.97),rib*.41);
   vec3 enamel=gold?vec3(1.,.86,.56):vec3(.21,.67,.92);
   return mix(plate,enamel,smoothstep(rim-rough,rim+rough,r));
