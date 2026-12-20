@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--line:#b3d9ff29;--ink:#f1f6ff;--muted:#9eafc6;--aqua:#69e9ff}
-body{margin:0;overflow:hidden;background:#080d17;color:var(--ink);font:14px system-ui,"Yu Gothic UI",Meiryo,"Hiragino Sans",PocketLabels,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;user-select:none}
+body{margin:0;overflow:hidden;background:#080d17;color:var(--ink);font:14px PocketLabels,system-ui,"Yu Gothic UI",Meiryo,"Hiragino Sans",sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;user-select:none}
 button,input{font:inherit;color:inherit;cursor:pointer}
 button{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:650;letter-spacing:.02em;background:none;border:1px solid transparent;border-radius:10px;min-height:40px;padding:0 13px;white-space:nowrap}
 button:disabled{cursor:default;opacity:.42}
